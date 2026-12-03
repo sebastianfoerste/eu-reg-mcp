@@ -369,14 +369,14 @@ wheels = [
 
 [[package]]
 name = "eu-ai-act-classifier"
-version = "0.2.2"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0f/30/96e3cfa3bee018c77cf6f20ff21e1b84707e7f885fb943bcefbc3df996aa/eu_ai_act_classifier-0.2.2.tar.gz", hash = "sha256:3be9a271d0a624d5dbd792179e4648da8a893419f037880f209e6da0edb4126f", size = 2079229, upload-time = "2026-10-23T10:37:00.097Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b8/90/a075259fda5c54be79f5d2c0b444c94b75cbc821d9e71ad4ba41f5edc97c/eu_ai_act_classifier-0.4.0.tar.gz", hash = "sha256:be1b5bf417f52e95425956a9740d9f4d7018ff97618bf6190f32fa2393e36830", size = 3246477, upload-time = "2026-11-24T00:34:46.404Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f4/7e/c9920c8728ea185462bdfc90a119f7e1eb8b82750c2d078a87d6a104d82b/eu_ai_act_classifier-0.2.2-py3-none-any.whl", hash = "sha256:8c55d44ca6a1691b28177af573b2635c7655e47e7b66eeb67641769d8bfc620b", size = 91964, upload-time = "2026-10-23T10:36:58.789Z" },
+    { url = "https://files.pythonhosted.org/packages/49/a1/7569d5b8a00f5483865251f7261795bad9e25b773a9413ffa29974be53ca/eu_ai_act_classifier-0.4.0-py3-none-any.whl", hash = "sha256:248f49e789c0a0720a024efb0935d0c058cf54db2721369e8901bde8004eda1a", size = 130787, upload-time = "2026-11-24T00:34:45.081Z" },
 ]
 
 [[package]]
