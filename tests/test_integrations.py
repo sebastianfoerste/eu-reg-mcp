@@ -19,8 +19,9 @@ from eu_reg_mcp.integrations import (
     lint_whitepaper,
 )
 
-# Synthetic Annex III point 5(b) deployer, as in eu-ai-act-classifier's
-# examples/credit_scoring_deployer.json.
+# Synthetic Annex III point 5(b) deployer, as in eu-ai-act-classifier 0.2.2's
+# examples/credit_scoring_deployer.json (0.4.0's copy adds
+# "deployer_public_authority": false).
 BANK_CREDIT_DEPLOYER = {
     "name": "BankCo loan underwriting",
     "description": (

@@ -84,8 +84,10 @@ SCHEMA_HINT = (
 )
 
 # Synthetic example, identical to examples/credit_scoring_deployer.json in
-# eu-ai-act-classifier: a bank deploying a credit scoring model (Annex III
+# eu-ai-act-classifier 0.2.2: a bank deploying a credit scoring model (Annex III
 # point 5(b)). It shows the expected shape; it describes no real system.
+# The classifier's 0.4.0 copy also sets "deployer_public_authority": false;
+# without it, 0.4.0 returns requires_review with an Art. 49(3) AIA question.
 EXAMPLE_PROFILE: dict[str, Any] = {
     "name": "BankCo loan underwriting",
     "description": (

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 (unreleased)
+
+- `uv.lock` pins eu-ai-act-classifier 0.4.0 (was 0.2.2). The `classify` extra still requires 0.2.2 or newer, so a fresh install already gets 0.4.0. As the classifier's changelog for 0.3.0 (not published) and 0.4.0 describes, `classify_eu_ai_act_system` output changes: `"roles": []` is an `invalid_input` error, since `roles` must hold at least one role; more profiles return `requires_review` with an open question, among them the `example_profile` of an empty `profile_json` (the deployer's status, `deployer_public_authority`, is not given; Art. 49(3) AIA) and a general-purpose AI model without a placing date (Art. 111(3) AIA); every report in scope lists an Art. 4 AIA (AI literacy) obligation per provider or deployer role, whatever the tier; every report carries `classifier_version`; and the Annex III point 4(a) provider profile in `docs/tools.md` lists 22 obligations instead of 14. `docs/tools.md` gives the 0.4.0 output and the answer sizes measured on 2026-12-07.
+
 ## 0.2.0 (2026-11-16)
 
 - `classify_eu_ai_act_system`: for a profile the classifier rejects, `error` names the failing fields (without pydantic's documentation links) and `validation_errors` lists each one (`field`, `message`, `type`), at most 20 entries with each `message` and `field` cut at 300 characters, and `validation_errors_omitted` counts the entries left out; that error, invalid JSON and a `profile_json` that is not an object carry the same `hint`, which points to the empty-profile call. An empty `profile_json` still returns the classifier's schema payload in `profile_schema` and now also the SystemProfile JSON schema in `profile_json_schema` (every field with its type and allowed values), a synthetic `example_profile` (a bank deploying a credit scoring model, Annex III point 5(b)) and a `hint` naming the required fields.
