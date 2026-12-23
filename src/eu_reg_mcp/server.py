@@ -97,7 +97,9 @@ mcp._mcp_server.version = __version__
 
 
 RegisterSlug = Literal["all", "other-wp", "emt-wp", "art-wp", "casps", "ncasp"]
-ChangeType = Literal["all", "added", "changed", "removed", "missing"]
+ChangeType = Literal[
+    "all", "added", "changed", "removed", "missing", "restored", "baseline"
+]
 REGISTER_SLUGS: tuple[str, ...] = RegisterSlug.__args__  # type: ignore[attr-defined]
 CHANGE_TYPES: tuple[str, ...] = ChangeType.__args__  # type: ignore[attr-defined]
 
@@ -191,7 +193,7 @@ def search_micar_register(
     """Search the ESMA interim MiCAR register by entity name or LEI.
 
     query: name substring (ignores case and accents) or exact LEI. Ranked
-    results carry entry_id, ESMA file and match basis. No match:
+    results carry entry_id, ESMA file and match basis. No match: miss says why,
     similar_names lists close spellings (not matches). member_state: two-letter
     code. 25 per page: offset, next_offset.
     """
@@ -226,11 +228,11 @@ def micar_register_changes(
     lei: str = "",
     offset: int = 0,
 ) -> models.ChangesResponse:
-    """Register changes, newest first: additions, changes, removals.
+    """Register changes, newest first.
 
     Filters: change_type, since/until (snapshot date), register_slug,
     member_state, entity, entry_id, lei. Pages: offset, next_offset.
-    still_listed: in latest snapshot. missing: provisional, not a removal.
+    missing: provisional, not a removal. all leaves out baseline.
     """
     _check_inputs(member_state, offset, limit)
     result = register.recent_changes(
@@ -387,11 +389,21 @@ def entry_resource(entry_id: str) -> str:
 def check_register_status(entity: str) -> str:
     return (
         f"Look up {entity!r} on the ESMA interim MiCAR register with the "
-        "search_micar_register tool (use the LEI if you know it). Report, for "
+        "search_micar_register tool (search by name and, if you know the LEI, by "
+        "LEI as well: most rows in ncasp and other-wp carry no LEI). Report, for "
         "each matching result: the register, entry_id, entity_name, "
-        "member_state and esma_source_url, and state the snapshot_date. If "
-        "stale is true, say first that the data may be out of date. If nothing "
-        "matched, say so plainly; similar_names are not matches and may be "
+        "member_state, authority and esma_source_url, and state the "
+        "snapshot_date. If stale is true, say first that the data may be out of "
+        "date. For a match in casps, say that ESMA's register also keeps CASPs "
+        "with a withdrawal date, that this answer does not show whether the "
+        "entry has one, and that the ESMA file does. If nothing "
+        "matched, report miss.kind and miss.detail and name the "
+        "searched_registers: register_empty means that the register holds no "
+        "entries in this snapshot, register_not_fetched that the answer does not "
+        "cover it. Never describe a miss as 'not authorised'. With or without a "
+        "match, if searched_registers shows fetched false for a register, say "
+        "that the answer does not cover it; if the answer carries ncasp_note, "
+        "quote it. similar_names are not matches and may be "
         "mentioned only as names to check. Report register facts only: do not "
         "assess whether the entity is authorised, compliant or trustworthy. "
         f"End with this notice: {register.NOTICE}"
@@ -407,13 +419,19 @@ def review_register_changes(since: str = "") -> str:
     return (
         f"Call micar_register_changes{window} and summarise the changes by "
         "type and register, stating the snapshot_date of the answer and the "
-        "snapshot date of each change. For each removal, say that the entry "
+        "snapshot date of each change. Take totals from counts_by_snapshot, "
+        "which covers every page. For each removal, say that the entry "
         "left the register export and that the register itself does not state "
         "why; do not suggest a reason. A 'missing' record is provisional: the "
         "entry was absent from one export and is recorded as removed only if "
         "the next export also lacks it, so do not report it as a removal. "
-        "Use still_listed to say whether an "
-        "entry is listed today. Report register facts only, with no legal "
+        "A 'restored' record means that a row that had been absent is listed "
+        "again, so do not report it as a new entry. An 'added' record up to "
+        "2026-10-12 can also be a row coming back; say so when you report "
+        "additions from that period. Where field_diff_available "
+        "is false, say that the row changed and that the record names no field. "
+        "Use still_listed to say whether an entry is in the latest snapshot, and "
+        "give that snapshot's date. Report register facts only, with no legal "
         f"assessment of any entity. End with this notice: {register.NOTICE}"
     )
 

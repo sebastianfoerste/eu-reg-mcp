@@ -8,7 +8,7 @@ schemas are compacted (no generated titles or null defaults) to keep
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 from pydantic import (
     BaseModel,
@@ -109,6 +109,31 @@ class RegisterEntry(_Model):
     _omit_if_none = frozenset({"match"})
 
 
+class SearchedRegister(_Model):
+    register_: str | None = Field(alias="register")
+    fetched: bool = Field(description="false: the answer does not cover it.")
+    entries: int = Field(description="Entries read, before the member_state filter.")
+    entries_in_member_state: int | None = None
+    fetch_error: str | None = None
+
+    _omit_if_none = frozenset({"entries_in_member_state", "fetch_error"})
+
+
+class Miss(_Model):
+    """Why nothing matched: a fact about the snapshot, not about any entity."""
+
+    kind: Literal["register_empty", "no_match_in_snapshot", "register_not_fetched"]
+    detail: str
+    fetch_error: str | None = None
+
+    _omit_if_none = frozenset({"fetch_error"})
+
+
+class AuthorityCount(_Model):
+    authority: str | None
+    entries: int
+
+
 class SearchResponse(Provenance):
     total_matches: int
     offset: int
@@ -119,8 +144,24 @@ class SearchResponse(Provenance):
         default_factory=list,
         description="Only when nothing matched: similarly spelt names, not matches.",
     )
+    searched_registers: list[SearchedRegister] | None = Field(
+        default=None,
+        description="Only when nothing matched, a register_slug was given or a "
+        "register was not fetched.",
+    )
+    miss: Miss | None = Field(default=None, description="Only when nothing matched.")
+    contributing_authorities: list[AuthorityCount] | None = Field(
+        default=None,
+        description="With searched_registers, when ncasp is among them: who "
+        "contributed its entries, before any filter.",
+    )
+    ncasp_note: str | None = None
     warnings: list[str] = Field(default_factory=list)
     notice: str
+
+    _omit_if_none = frozenset(
+        {"searched_registers", "miss", "contributing_authorities", "ncasp_note"}
+    )
 
 
 class RegisterTotal(_Model):
@@ -152,19 +193,41 @@ class ChangeRecord(_Model):
     member_state: str | None = None
     wp_url: str | None = None
     detail: str | None = None
-    still_listed: bool | None = None
+    still_listed: bool | None = Field(
+        default=None, description="Whether the entry is in the latest snapshot."
+    )
+    field_diff_available: bool | None = Field(
+        default=None,
+        description="Only on 'changed' records: whether changed_fields names the "
+        "fields that differ.",
+    )
 
-    _omit_if_none = frozenset({"still_listed"})
+    _omit_if_none = frozenset({"still_listed", "field_diff_available"})
+
+
+class SnapshotCounts(_Model):
+    snapshot_date: str | None
+    counts: dict[str, int]
 
 
 class ChangesResponse(Provenance):
     total_changes: int
+    counts_by_snapshot: list[SnapshotCounts] = Field(
+        description="Change kinds per snapshot date over all pages, newest first."
+    )
     offset: int
     changes: list[ChangeRecord]
     next_offset: int | None
     changelog_source: str
+    field_diff_note: str | None = Field(
+        default=None,
+        description="Applies to records up to 2026-10-19 whose "
+        "field_diff_available is false.",
+    )
     warnings: list[str] = Field(default_factory=list)
     notice: str
+
+    _omit_if_none = frozenset({"field_diff_note"})
 
 
 class LintResponse(_Model):

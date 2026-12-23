@@ -1,0 +1,25 @@
+{
+  "id": "changes-baseline-on-request",
+  "description": "Baseline records come only on request and make no statement about an entry.",
+  "setup": "v2",
+  "call": {
+    "tool": "micar_register_changes",
+    "arguments": {
+      "change_type": "baseline"
+    }
+  },
+  "expect": {
+    "isError": false,
+    "equals": {
+      "total_changes": 2,
+      "changes.0.change": "baseline",
+      "changes.0.entry_id": "-"
+    },
+    "absent": [
+      "changes.0.still_listed"
+    ],
+    "contains": {
+      "notice": "'baseline': the first observation of a register"
+    }
+  }
+}
