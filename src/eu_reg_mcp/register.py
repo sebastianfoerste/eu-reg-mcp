@@ -33,8 +33,10 @@ CHANGE_KINDS_NOTE = (
     "may return. It is recorded as removed only if the next export also lacks "
     "it, so it is not a removal. 'removed': the row was absent from two "
     "consecutive exports (in records up to 2026-10-12, from one export). "
-    "'restored': a row that had been absent is listed again. 'baseline': the "
-    "first observation of a register. The export does not state why a row "
+    "'added': a row the previous export did not list (in records up to "
+    "2026-10-12, this includes rows coming back). 'restored': a row that had "
+    "been absent is listed again. 'baseline': the first observation of a "
+    "register. The export does not state why a row "
     "disappeared. ESMA states that records of withdrawn authorisations stay in "
     "the publication with the withdrawal date, Article 109(7) MiCAR keeps "
     "withdrawals published for five years, and Article 109(2) MiCAR keeps "
@@ -56,9 +58,10 @@ FIELD_DIFF_NOTE = (
 
 NCASP = "ncasp"
 # Art. 110(1) MiCAR calls the register non-exhaustive. The second sentence follows
-# ESMA's description of the column ae_competentAuthority. The register also holds
-# cases that ESMA identified itself (Art. 110(4)), so the note does not say that
-# the authorities reported every entry.
+# ESMA's description of the column ae_competentAuthority. Under Art. 110(4) the
+# register also covers cases that ESMA identified on its own initiative and decided
+# under Article 17(6) of Regulation (EU) No 1095/2010, so the note does not say
+# that the authorities reported every entry.
 NCASP_NOTE = (
     "The ncasp register is the non-exhaustive register of entities that provide "
     "crypto-asset services in violation of Article 59 or 61 MiCAR, which ESMA "
@@ -293,6 +296,10 @@ def _named(searched: list[dict[str, Any]]) -> str:
     return f"{noun} {', '.join(str(reg['register']) for reg in searched)}"
 
 
+# A listed entity can be known by a name or a website that the search does not read.
+NOT_SEARCHED = "Commercial names and websites are not searched."
+
+
 def _nothing_found(read: list[dict[str, Any]], state: str) -> str:
     """Why the fetched registers gave no result, filters included."""
     if not any(reg["entries"] for reg in read):
@@ -301,7 +308,7 @@ def _nothing_found(read: list[dict[str, Any]], state: str) -> str:
     if not state:
         return (
             f"No entry in the {_named(read)} matched the query by entity name or "
-            "LEI in this snapshot."
+            f"LEI in this snapshot. {NOT_SEARCHED}"
         )
     if not any(reg["entries_in_member_state"] for reg in read):
         return (
@@ -309,7 +316,7 @@ def _nothing_found(read: list[dict[str, Any]], state: str) -> str:
         )
     return (
         f"No entry with member_state {state} in the {_named(read)} matched the "
-        "query by entity name or LEI in this snapshot."
+        f"query by entity name or LEI in this snapshot. {NOT_SEARCHED}"
     )
 
 

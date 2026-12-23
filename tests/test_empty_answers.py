@@ -73,6 +73,7 @@ def test_no_match_says_which_fields_were_compared(member_state):
     )
     assert result["total_matches"] == 0
     assert "matched the query by entity name or LEI" in result["miss"]["detail"]
+    assert "Commercial names and websites are not searched." in result["miss"]["detail"]
 
 
 def test_no_match_with_a_member_state_filter_says_so():
@@ -213,7 +214,7 @@ def test_ncasp_note_follows_art_110_micar():
     assert "non-exhaustive register of entities that provide" in NCASP_NOTE
     assert "in violation of Article 59 or 61 MiCAR" in NCASP_NOTE
     assert "Article 110 MiCAR" in NCASP_NOTE
-    # Art. 110(4): the register also holds cases that ESMA identified on its own
+    # Art. 110(4): the register also covers cases that ESMA identified on its own
     # initiative, so the note must not say that authorities reported every entry.
     assert "only" not in NCASP_NOTE
 

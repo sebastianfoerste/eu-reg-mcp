@@ -389,10 +389,14 @@ def entry_resource(entry_id: str) -> str:
 def check_register_status(entity: str) -> str:
     return (
         f"Look up {entity!r} on the ESMA interim MiCAR register with the "
-        "search_micar_register tool (use the LEI if you know it). Report, for "
+        "search_micar_register tool (search by name and, if you know the LEI, by "
+        "LEI as well: most rows in ncasp and other-wp carry no LEI). Report, for "
         "each matching result: the register, entry_id, entity_name, "
-        "member_state and esma_source_url, and state the snapshot_date. If "
-        "stale is true, say first that the data may be out of date. If nothing "
+        "member_state, authority and esma_source_url, and state the "
+        "snapshot_date. If stale is true, say first that the data may be out of "
+        "date. For a match in casps, say that ESMA's register also keeps CASPs "
+        "with a withdrawal date, that this answer does not show whether the "
+        "entry has one, and that the ESMA file does. If nothing "
         "matched, report miss.kind and miss.detail and name the "
         "searched_registers: register_empty means that the register holds no "
         "entries in this snapshot, register_not_fetched that the answer does not "
@@ -422,10 +426,12 @@ def review_register_changes(since: str = "") -> str:
         "entry was absent from one export and is recorded as removed only if "
         "the next export also lacks it, so do not report it as a removal. "
         "A 'restored' record means that a row that had been absent is listed "
-        "again, so do not report it as a new entry. Where field_diff_available "
+        "again, so do not report it as a new entry. An 'added' record up to "
+        "2026-10-12 can also be a row coming back; say so when you report "
+        "additions from that period. Where field_diff_available "
         "is false, say that the row changed and that the record names no field. "
-        "Use still_listed to say whether an "
-        "entry is listed today. Report register facts only, with no legal "
+        "Use still_listed to say whether an entry is in the latest snapshot, and "
+        "give that snapshot's date. Report register facts only, with no legal "
         f"assessment of any entity. End with this notice: {register.NOTICE}"
     )
 

@@ -128,6 +128,11 @@ def test_version_is_single_sourced():
         ("check_register_status", {"entity": "X"}, "Never describe a miss as"),
         ("check_register_status", {"entity": "X"}, "fetched false for a register"),
         ("check_register_status", {"entity": "X"}, "ncasp_note"),
+        ("check_register_status", {"entity": "X"}, "search by name and"),
+        ("check_register_status", {"entity": "X"}, "member_state, authority and"),
+        ("check_register_status", {"entity": "X"}, "with a withdrawal date"),
+        ("review_register_changes", {}, "can also be a row coming back"),
+        ("review_register_changes", {}, "is in the latest snapshot"),
     ],
 )
 def test_prompts_carry_the_guardrails(name, arguments, must_say):

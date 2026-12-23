@@ -100,11 +100,12 @@ def test_restored_entry_is_listed_and_removed_entry_is_not():
 def test_notice_defines_every_kind_that_needs_it():
     notice = recent_changes(CHANGELOG)["notice"]
     assert notice.startswith(register.NOTICE)
-    for kind in ("missing", "removed", "restored", "baseline"):
+    for kind in ("missing", "removed", "added", "restored", "baseline"):
         assert f"'{kind}'" in notice, kind
     assert "does not state why a row disappeared" in notice
     # Before record version 2, one export without the row was enough.
     assert "in records up to 2026-10-12, from one export" in notice
+    assert "in records up to 2026-10-12, this includes rows coming back" in notice
 
 
 def test_field_diff_flag_on_v1_and_v2_changed_records():
