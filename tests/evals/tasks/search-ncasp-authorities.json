@@ -1,0 +1,26 @@
+{
+  "id": "search-ncasp-authorities",
+  "description": "A search in ncasp names the authorities that contributed entries.",
+  "setup": "v2",
+  "call": {
+    "tool": "search_micar_register",
+    "arguments": {
+      "query": "flagged",
+      "register_slug": "ncasp"
+    }
+  },
+  "expect": {
+    "isError": false,
+    "equals": {
+      "total_matches": 3,
+      "contributing_authorities.0.authority": "CONSOB",
+      "contributing_authorities.0.entries": 2
+    },
+    "absent": [
+      "miss"
+    ],
+    "contains": {
+      "ncasp_note": "says nothing about that entity"
+    }
+  }
+}

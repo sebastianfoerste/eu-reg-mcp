@@ -1,0 +1,20 @@
+{
+  "id": "search-register-not-fetched",
+  "description": "A register that was not fetched is never reported as searched without a match.",
+  "setup": "v2_unfetched",
+  "call": {
+    "tool": "search_micar_register",
+    "arguments": {
+      "query": "casp one"
+    }
+  },
+  "expect": {
+    "isError": false,
+    "equals": {
+      "total_matches": 0,
+      "miss.kind": "register_not_fetched",
+      "miss.fetch_error": "casps: eval: HTTP 403",
+      "searched_registers.3.fetched": false
+    }
+  }
+}

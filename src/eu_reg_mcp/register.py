@@ -25,6 +25,49 @@ NOTICE = (
     "entity; not legal advice."
 )
 
+# Added to the notice of every change answer. The kinds are the observatory's
+# (docs/data-dictionary.md there); its records up to 2026-10-12 used "removed"
+# for a first absence. ESMA's statement is on its MiCA page.
+CHANGE_KINDS_NOTE = (
+    "A 'missing' record is provisional: the row was absent from one export and "
+    "may return. It is recorded as removed only if the next export also lacks "
+    "it, so it is not a removal. 'removed': the row was absent from two "
+    "consecutive exports (in records up to 2026-10-12, from one export). "
+    "'restored': a row that had been absent is listed again. 'baseline': the "
+    "first observation of a register. The export does not state why a row "
+    "disappeared. ESMA states that records of withdrawn authorisations stay in "
+    "the publication with the withdrawal date, Article 109(7) MiCAR keeps "
+    "withdrawals published for five years, and Article 109(2) MiCAR keeps "
+    "superseded white papers in a separate archive. A disappearance therefore "
+    "does not by itself show a withdrawal. 'still_listed' says whether the "
+    "entry is in the latest snapshot."
+)
+
+# The first snapshot with a `fields` column. A 'changed' record up to this date
+# has no changed_fields, because the snapshot before it held nothing to compare.
+# A later record can lack them for another reason: a blank column that ESMA adds
+# changes every row's hash and no field's value.
+FIRST_FIELDS_SNAPSHOT = "2026-10-19"
+FIELD_DIFF_NOTE = (
+    "The observatory could not compute a field diff for this record because "
+    "the previous snapshot predates the field column; the record says that the "
+    "row changed and names no field."
+)
+
+NCASP = "ncasp"
+# Art. 110(1) MiCAR calls the register non-exhaustive. The second sentence follows
+# ESMA's description of the column ae_competentAuthority. The register also holds
+# cases that ESMA identified itself (Art. 110(4)), so the note does not say that
+# the authorities reported every entry.
+NCASP_NOTE = (
+    "The ncasp register is the non-exhaustive register of entities that provide "
+    "crypto-asset services in violation of Article 59 or 61 MiCAR, which ESMA "
+    "keeps under Article 110 MiCAR. Each entry names the competent authority "
+    "that declared the entity, and 'contributing_authorities' counts the "
+    "entries per authority. An entity's absence from the register says nothing "
+    "about that entity."
+)
+
 
 # ESMA's files mostly hold ISO 3166-1 alpha-2 codes (GR for Greece) but some
 # rows carry an English country name (CYPRUS, FRANCE in the 2026-10-19
@@ -101,12 +144,16 @@ def _provenance(snapshot: dict[str, Any], today: date | None = None) -> dict[str
     }
 
 
+def _fetched_entries(register: dict[str, Any]) -> list[dict[str, Any]]:
+    """The rows answers may use: none when the register was not fetched."""
+    return register.get("entries", []) if register.get("fetched") else []
+
+
 def _all_entries(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         entry
         for register in snapshot.get("registers", [])
-        if register.get("fetched")
-        for entry in register.get("entries", [])
+        for entry in _fetched_entries(register)
     ]
 
 
@@ -212,6 +259,120 @@ def get_entry(
     return None
 
 
+def _searched_registers(
+    snapshot: dict[str, Any], register: str, state: str
+) -> list[dict[str, Any]]:
+    """The registers a search covers, with the number of rows it read in each."""
+    in_scope = [
+        reg
+        for reg in snapshot.get("registers", [])
+        if register in ("all", reg.get("slug"))
+    ]
+    if not in_scope and register != "all":
+        in_scope = [{"slug": register}]  # the snapshot lacks it: not fetched
+    searched = []
+    for reg in in_scope:
+        entries = _fetched_entries(reg)
+        row = {
+            "register": reg.get("slug"),
+            "fetched": bool(reg.get("fetched")),
+            "entries": len(entries),
+        }
+        if state:
+            row["entries_in_member_state"] = sum(
+                _state_code(entry.get("member_state")) == state for entry in entries
+            )
+        if not row["fetched"] and reg.get("fetch_error"):
+            row["fetch_error"] = reg["fetch_error"]
+        searched.append(row)
+    return searched
+
+
+def _named(searched: list[dict[str, Any]]) -> str:
+    noun = "register" if len(searched) == 1 else "registers"
+    return f"{noun} {', '.join(str(reg['register']) for reg in searched)}"
+
+
+def _nothing_found(read: list[dict[str, Any]], state: str) -> str:
+    """Why the fetched registers gave no result, filters included."""
+    if not any(reg["entries"] for reg in read):
+        verb = "holds" if len(read) == 1 else "hold"
+        return f"The {_named(read)} {verb} no entries in this snapshot."
+    if not state:
+        return (
+            f"No entry in the {_named(read)} matched the query by entity name or "
+            "LEI in this snapshot."
+        )
+    if not any(reg["entries_in_member_state"] for reg in read):
+        return (
+            f"No entry in the {_named(read)} has member_state {state} in this snapshot."
+        )
+    return (
+        f"No entry with member_state {state} in the {_named(read)} matched the "
+        "query by entity name or LEI in this snapshot."
+    )
+
+
+def _miss(searched: list[dict[str, Any]], state: str) -> dict[str, Any]:
+    """Why a search found nothing. A register that was not fetched comes first,
+    because the answer then does not cover everything it was asked about."""
+    read = [reg for reg in searched if reg["fetched"]]
+    unread = [reg for reg in searched if not reg["fetched"]]
+    if read and not unread:
+        empty = not any(reg["entries"] for reg in read)
+        return {
+            "kind": "register_empty" if empty else "no_match_in_snapshot",
+            "detail": _nothing_found(read, state),
+        }
+    miss = {"kind": "register_not_fetched"}
+    if unread:
+        miss["detail"] = (
+            f"This snapshot holds no data for the {_named(unread)}, so this answer "
+            f"does not cover {'it' if len(unread) == 1 else 'them'}."
+        )
+    else:
+        miss["detail"] = "This snapshot holds no registers."
+    if read:
+        miss["detail"] += f" {_nothing_found(read, state)}"
+    errors = [
+        f"{reg['register']}: {reg['fetch_error']}"
+        for reg in unread
+        if "fetch_error" in reg
+    ]
+    if errors:
+        miss["fetch_error"] = "; ".join(errors)
+    return miss
+
+
+def _coverage(
+    snapshot: dict[str, Any], register: str, state: str, total_matches: int
+) -> dict[str, Any]:
+    """What a search covered. Left out when it found entries across all
+    registers and every register was fetched."""
+    searched = _searched_registers(snapshot, register, state)
+    complete = all(reg["fetched"] for reg in searched)
+    if register == "all" and total_matches and complete:
+        return {}
+    coverage: dict[str, Any] = {"searched_registers": searched}
+    if not total_matches:
+        coverage["miss"] = _miss(searched, state)
+    if any(reg["register"] == NCASP and reg["fetched"] for reg in searched):
+        authorities = Counter(
+            entry.get("authority")
+            for reg in snapshot.get("registers", [])
+            if reg.get("slug") == NCASP
+            for entry in _fetched_entries(reg)
+        )
+        coverage["contributing_authorities"] = [
+            {"authority": name, "entries": count}
+            for name, count in sorted(
+                authorities.items(), key=lambda item: (-item[1], str(item[0]))
+            )
+        ]
+        coverage["ncasp_note"] = NCASP_NOTE
+    return coverage
+
+
 def search_entries(
     snapshot: dict[str, Any],
     query: str,
@@ -278,6 +439,7 @@ def search_entries(
         "truncated": truncated,
         "next_offset": offset + MAX_RESULTS if truncated else None,
         "similar_names": similar,
+        **_coverage(snapshot, register, state, len(matches)),
         "notice": NOTICE,
     }
 
@@ -307,6 +469,19 @@ def summarize(snapshot: dict[str, Any], today: date | None = None) -> dict[str, 
     }
 
 
+def _counts_by_snapshot(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Records per change kind for each snapshot date, newest date first and
+    records without a date last."""
+    counts: dict[str | None, Counter[str]] = {}
+    for record in records:
+        day = record.get("snapshot_date") or None
+        counts.setdefault(day, Counter())[str(record.get("change"))] += 1
+    return [
+        {"snapshot_date": day, "counts": dict(sorted(counts[day].items()))}
+        for day in sorted(counts, key=lambda day: day or "", reverse=True)
+    ]
+
+
 def recent_changes(
     changelog: list[dict[str, Any]],
     limit: int = 50,
@@ -326,20 +501,28 @@ def recent_changes(
     state = member_state.strip().upper()
     wanted_lei = _fold(lei)
     name = _fold(entity)
-    first, last = (str(day) if day else None for day in (since, until))
+    first, last = (str(day) if day else "" for day in (since, until))
+
+    def in_range(day: str) -> bool:
+        # A record without a date cannot be placed in a range.
+        return first <= day and (not last or "" < day <= last)
+
     records = [
         record
         for record in changelog
-        if record.get("change") != "baseline"
-        and (change_type == "all" or record.get("change") == change_type)
+        # Baseline records describe a register, not a change; only on request.
+        if (
+            record.get("change") != "baseline"
+            if change_type == "all"
+            else record.get("change") == change_type
+        )
         and (register == "all" or record.get("register_slug") == register)
         and (not state or _state_code(record.get("member_state")) == state)
         and (not name or name in _fold(str(record.get("entity_name", ""))))
         and (not entry_id or record.get("entry_id") == entry_id)
         # Only records from 2026-10-19 on carry `lei`; older ones never match.
         and (not wanted_lei or _fold(str(record.get("lei") or "")) == wanted_lei)
-        and (first is None or str(record.get("snapshot_date", "")) >= first)
-        and (last is None or str(record.get("snapshot_date", "")) <= last)
+        and in_range(str(record.get("snapshot_date") or ""))
     ]
     records = list(reversed(records))  # newest snapshot entries last in file
     offset = max(0, offset)
@@ -348,19 +531,25 @@ def recent_changes(
     if snapshot is not None:
         listed = {entry.get("entry_id") for entry in _all_entries(snapshot)}
         for record in page:
-            record["still_listed"] = record.get("entry_id") in listed
+            if record.get("change") != "baseline":  # names no entry
+                record["still_listed"] = record.get("entry_id") in listed
+    for record in page:
+        if record.get("change") == "changed":
+            record["field_diff_available"] = bool(record.get("changed_fields"))
+    predates_fields = any(
+        record.get("field_diff_available") is False
+        and "" < str(record.get("snapshot_date") or "") <= FIRST_FIELDS_SNAPSHOT
+        for record in page
+    )
     more = len(records) > offset + size
     return {
         **_provenance(snapshot or {}, today),
         "total_changes": len(records),
+        "counts_by_snapshot": _counts_by_snapshot(records),
         "offset": offset,
         "changes": page,
         "next_offset": offset + size if more else None,
         "changelog_source": f"{OBSERVATORY_DATA_URL}/changelog.jsonl",
-        "notice": NOTICE
-        + " A 'removed' record means the entry left the register export; the "
-        "register itself does not state why. A 'missing' record is provisional: "
-        "the entry was absent from one export and is recorded as removed only if "
-        "the next export also lacks it, so it is not a removal. 'still_listed' "
-        "says whether the entry is in the latest snapshot.",
+        **({"field_diff_note": FIELD_DIFF_NOTE} if predates_fields else {}),
+        "notice": f"{NOTICE} {CHANGE_KINDS_NOTE}",
     }

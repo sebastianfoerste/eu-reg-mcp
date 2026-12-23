@@ -120,6 +120,14 @@ def test_version_is_single_sourced():
         ("check_register_status", {"entity": "Example Issuer"}, "not matches"),
         ("review_register_changes", {"since": "2026-07-01"}, "does not state why"),
         ("review_register_changes", {}, "do not report it as a removal"),
+        ("review_register_changes", {}, "do not report it as a new entry"),
+        ("review_register_changes", {}, "counts_by_snapshot"),
+        ("review_register_changes", {}, "field_diff_available"),
+        ("check_register_status", {"entity": "X"}, "report miss.kind"),
+        ("check_register_status", {"entity": "X"}, "register_not_fetched"),
+        ("check_register_status", {"entity": "X"}, "Never describe a miss as"),
+        ("check_register_status", {"entity": "X"}, "fetched false for a register"),
+        ("check_register_status", {"entity": "X"}, "ncasp_note"),
     ],
 )
 def test_prompts_carry_the_guardrails(name, arguments, must_say):

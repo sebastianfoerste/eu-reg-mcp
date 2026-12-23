@@ -1,0 +1,24 @@
+{
+  "id": "changes-without-field-diff",
+  "description": "A changed record that names no field says so, and counts per snapshot come with the answer.",
+  "setup": "v2",
+  "call": {
+    "tool": "micar_register_changes",
+    "arguments": {
+      "change_type": "changed",
+      "since": "2026-10-19",
+      "until": "2026-10-19"
+    }
+  },
+  "expect": {
+    "isError": false,
+    "equals": {
+      "changes.0.field_diff_available": false,
+      "counts_by_snapshot.0.snapshot_date": "2026-10-19",
+      "counts_by_snapshot.0.counts.changed": 1
+    },
+    "contains": {
+      "field_diff_note": "names no field"
+    }
+  }
+}

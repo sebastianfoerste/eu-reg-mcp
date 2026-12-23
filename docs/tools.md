@@ -6,17 +6,48 @@ Release notes and breaking error-handling changes in 0.2.0 are in [CHANGELOG.md]
 | --- | --- | --- |
 | `search_micar_register` | Look up an entity by name or LEI in the ESMA interim MiCAR register: white papers (Titles II–IV), authorised CASPs, non-compliant entities | — |
 | `micar_register_summary` | Current register totals and white paper format coverage | — |
-| `micar_register_changes` | Register movement: new filings, changed entries, removals (withdrawal tracking) | — |
+| `micar_register_changes` | Register movement: new filings, changed entries, entries missing, removed or listed again | — |
 | `lint_micar_whitepaper` | Deterministic Annex I–III lint of a draft white paper: cited candidate findings | `lint` extra |
 | `classify_eu_ai_act_system` | EU AI Act risk-tier classification with pinpoint Art. 5 / Annex III / GPAI citations | `classify` extra |
 
 ## Parameters
 
-- `search_micar_register(query, register_slug="all", member_state="", offset=0)`: `query` is a case- and accent-insensitive entity-name substring or an exact LEI; `register_slug` is one of `all | other-wp | emt-wp | art-wp | casps | ncasp`; `member_state` is an optional two-letter country code (DE, IE, MT, …; GR for Greece, as ESMA's files write it): anything else, such as a country name, is an `invalid_input` error rather than an empty answer, and entries whose published `member_state` is an English country name (the live register writes CYPRUS and FRANCE for two white papers) are matched by their code while the value is shown as published; `offset` skips that many matches (0 or more; a negative value is `invalid_input`; results come 25 at a time; `truncated` says whether more follow and `next_offset` gives the next page, `null` on the last). Results are ranked, and each carries `match`: a `score` and its `basis` (`exact_lei` and `exact_name` 1.0, `name_without_legal_form` 0.95, `name_prefix_words` 0.9, `whole_words` 0.85, `name_prefix` 0.8, `word_start` 0.7, `substring` 0.6; equal scores keep register order). The score describes how the query string matched the name or LEI, nothing about the entity. When nothing matches, `similar_names` lists up to five names spelt similarly to the query (`similarity` ≥ 0.8, a `difflib` ratio after dropping legal-form suffixes such as GmbH or Ltd), each labelled `"not a match"`; LEI-shaped queries get none.
+- `search_micar_register(query, register_slug="all", member_state="", offset=0)`: `query` is a case- and accent-insensitive entity-name substring or an exact LEI; `register_slug` is one of `all | other-wp | emt-wp | art-wp | casps | ncasp`; `member_state` is an optional two-letter country code (DE, IE, MT, …; GR for Greece, as ESMA's files write it): anything else, such as a country name, is an `invalid_input` error rather than an empty answer, and entries whose published `member_state` is an English country name (the live register writes CYPRUS and FRANCE for two white papers) are matched by their code while the value is shown as published; `offset` skips that many matches (0 or more; a negative value is `invalid_input`; results come 25 at a time; `truncated` says whether more follow and `next_offset` gives the next page, `null` on the last). Results are ranked, and each carries `match`: a `score` and its `basis` (`exact_lei` and `exact_name` 1.0, `name_without_legal_form` 0.95, `name_prefix_words` 0.9, `whole_words` 0.85, `name_prefix` 0.8, `word_start` 0.7, `substring` 0.6; equal scores keep register order). The score describes how the query string matched the name or LEI, nothing about the entity. When nothing matches, `similar_names` lists up to five names spelt similarly to the query (`similarity` ≥ 0.8, a `difflib` ratio after dropping legal-form suffixes such as GmbH or Ltd), each labelled `"not a match"`; LEI-shaped queries get none. An answer without a match, or with a `register_slug`, also says what the search covered (see [Empty answers](#empty-answers)).
 - `micar_register_summary()`: no parameters.
-- `micar_register_changes(limit=50, change_type="all", since=None, until=None, register_slug="all", member_state="", entity="", entry_id="", lei="", offset=0)`: newest first. `change_type` is `all | added | changed | removed | missing`. A `missing` record is provisional: the observatory saw the entry absent from one export and records it as `removed` only if the next export also lacks it, so it is not a removal. `since` and `until` are snapshot dates (`YYYY-MM-DD`, inclusive); `entity` is a case- and accent-insensitive name substring; `lei` is an exact LEI. Only change records from the 2026-10-19 snapshot on carry an `lei` field (with `record_version`, `row_key`, `changed_fields` and others, passed through as published), so an LEI filter cannot find older changes; use `entry_id` for those. `limit` is 1 to 200 (larger values are capped at 200; 0 or less is `invalid_input`); page with `offset` (0 or more) and `next_offset`; `member_state` is validated and matched as in search. The CLI mirrors these as `changes --type --since --until --register --member-state --entity --entry-id --lei --offset` (default `--limit` is now 50, as in the tool).
+- `micar_register_changes(limit=50, change_type="all", since=None, until=None, register_slug="all", member_state="", entity="", entry_id="", lei="", offset=0)`: newest first. `change_type` is `all | added | changed | removed | missing | restored | baseline` (see [Change kinds](#change-kinds)); `all` leaves out `baseline` records, which are returned only when asked for. `since` and `until` are snapshot dates (`YYYY-MM-DD`, inclusive); `entity` is a case- and accent-insensitive name substring; `lei` is an exact LEI. Only change records from the 2026-10-19 snapshot on carry an `lei` field (with `record_version`, `row_key`, `changed_fields` and others, passed through as published), so an LEI filter cannot find older changes; use `entry_id` for those. `limit` is 1 to 200 (larger values are capped at 200; 0 or less is `invalid_input`); page with `offset` (0 or more) and `next_offset`; `member_state` is validated and matched as in search. The CLI mirrors these as `changes --type --since --until --register --member-state --entity --entry-id --lei --offset` (default `--limit` is now 50, as in the tool).
 - `lint_micar_whitepaper(whitepaper_json)`: a draft white paper as a JSON string.
 - `classify_eu_ai_act_system(profile_json="")`: a SystemProfile as JSON. An empty string returns the SystemProfile JSON schema in `profile_json_schema` (every field with its type and allowed values; unknown fields are rejected), the classifier's schema payload in `profile_schema` (the allowed roles, Annex I sections, Annex III areas, prohibited-practice codes and excluded-use flags, plus the artifact names, dossier schema and review posture), a synthetic `example_profile` (a bank deploying a credit scoring model, Annex III point 5(b)) and a `hint` naming the required fields. With eu-ai-act-classifier 0.4.0, `example_profile` returns `high_risk` with the disposition `requires_review`: it does not set `deployer_public_authority`, and `open_questions` asks whether the deployer is, or acts on behalf of, a public authority or Union institution, body, office or agency (Art. 49(3) AIA). A profile the classifier rejects, invalid JSON and JSON that is not an object return an `invalid_input` error (see [Typed output and errors](#typed-output-and-errors)) whose `hint` points to the empty-string call; for a rejected profile, `error` names the failing fields and `validation_errors` lists each one with its `field`, `message` and `type`. From eu-ai-act-classifier 0.4.0, `roles` must hold at least one role, so `"roles": []` is rejected this way (`field` `roles`, `type` `too_short`); 0.2.2 accepted it and, for the CV-screening profile under [Sample lint and classify output](#sample-lint-and-classify-output), returned `high_risk` with no obligations. A profile that leaves `roles` out still gets `["provider"]`. `validation_errors` holds at most 20 entries, each `message` and `field` cut at 300 characters (an enum message lists every allowed value, each invalid list item is its own entry, and an unknown key is its own field name); when more fields failed, `validation_errors_omitted` gives the number left out, and `error` still names them all, up to 2,000 characters. Earlier releases (0.1.0 to 0.1.2) returned no `profile_json_schema`, `example_profile` or `validation_errors`; those fields were added in 0.2.0 (see [CHANGELOG.md](../CHANGELOG.md)).
+
+## Empty answers
+
+A search that finds nothing says why. When `total_matches` is 0, `miss` holds a `kind` and a `detail` sentence:
+
+| `miss.kind` | When |
+| --- | --- |
+| `register_empty` | Every register searched holds no entries in this snapshot, as `art-wp` does in the snapshot of 2026-12-21 |
+| `no_match_in_snapshot` | The registers were searched and no entry matched the query, or none has the `member_state` asked for; `detail` names the registers and the member state. The search compares entity names and LEIs only, so a firm listed under its company name is not found by a different commercial name |
+| `register_not_fetched` | The snapshot holds no data for at least one of the registers, so the answer does not cover it. This kind takes precedence over the other two. `fetch_error` gives the observatory's error where it recorded one |
+
+`searched_registers` lists each register the search covered with `fetched` and `entries`, the number of its entries in the snapshot before the `member_state` filter; with a `member_state`, `entries_in_member_state` gives the number after it. It is present when nothing matched, when a `register_slug` was given and, with or without a match, when a register was not fetched. If `ncasp` is among the registers searched, `contributing_authorities` lists the authorities its entries come from, with the number of entries each contributed (counted in the snapshot, before any filter), and `ncasp_note` says what the register is and what an entity's absence from it does not say. A search over all registers that finds an entry carries none of these fields. They describe the snapshot and say nothing about the legal status of any entity.
+
+## Change kinds
+
+The kinds are the observatory's; its [data dictionary](https://github.com/sebastianfoerste/micar-register-observatory/blob/main/docs/data-dictionary.md#change-kinds) defines them.
+
+| `change` | Meaning |
+| --- | --- |
+| `added` | A row the previous export did not list. In records up to 2026-10-12 this includes rows coming back |
+| `changed` | A row whose content differs from the previous export |
+| `missing` | A row absent from one export for the first time. Provisional: it is recorded as `removed` only if the next export also lacks it, so it is not a removal |
+| `removed` | A row absent from two consecutive exports; in records up to 2026-10-12, from one export |
+| `restored` | A row listed again after it was `missing` or `removed` |
+| `baseline` | The first observation of a register. `detail` gives the number of rows, `entry_id` is `-` and `still_listed` is left out, because the record names no entry |
+
+The export does not state why a row disappeared, and the `notice` of every change answer says so.
+
+`counts_by_snapshot` counts the records that match the filters, over all pages, per snapshot date and change kind, newest date first; `since` and `until` narrow it. A record without a `snapshot_date` is counted last, under `null`, and matches neither `since` nor `until`.
+
+Each `changed` record carries `field_diff_available`: `true` when `changed_fields` names the ESMA columns that differ, with their old and new values, and `false` when the record says only that the row changed. In the live change log every `changed` record up to the 2026-10-19 snapshot is of the second kind, among them the 367 of 2026-10-19, and every later one names its fields (checked on 2026-12-22). When the page holds a record of the second kind dated 2026-10-19 or earlier, `field_diff_note` gives the reason. It does not apply to a later one, whose previous snapshot does hold the field column.
 
 ## Install
 
@@ -134,7 +165,8 @@ Every register answer carries what you need to check it:
   file the entry came from; per register in the summary, its `esma_source_url`;
 - change answers also carry `changelog_source`, the observatory change log file
   the server reads (on `main`), and per change record its `snapshot_date`,
-  `entry_id` and `still_listed`: whether the entry is in the latest snapshot.
+  `entry_id` and, except on `baseline` records, `still_listed`: whether the
+  entry is in the latest snapshot.
 
 ## Typed output and errors
 
@@ -184,8 +216,8 @@ a code, and a missing extra or invalid JSON returned an ordinary result with
 | `micar://summary` | resource | The same answer as `micar_register_summary` |
 | `micar://changes` | resource | The 50 newest changes, as `micar_register_changes` returns them |
 | `micar://entry/{entry_id}` | resource template | One entry by the `entry_id` that search results carry, with `snapshot_date`, `data_age_days`, `stale`, `warnings` and `notice`; an unknown id is an error |
-| `check_register_status(entity)` | prompt | Asks the model to search the register and report the facts, the snapshot date and staleness, to treat `similar_names` as non-matches and to make no assessment of the entity |
-| `review_register_changes(since="")` | prompt | Asks the model to summarise changes with their dates, to say for each removal that the register itself does not state why, and not to report a provisional `missing` record as a removal |
+| `check_register_status(entity)` | prompt | Asks the model to search the register and report the facts, the snapshot date and staleness, to report the kind of miss when nothing matched and never call it "not authorised", to name a register the answer does not cover, to quote `ncasp_note`, to treat `similar_names` as non-matches and to make no assessment of the entity |
+| `review_register_changes(since="")` | prompt | Asks the model to summarise changes with their dates, to take totals from `counts_by_snapshot`, to say for each removal that the register itself does not state why, not to report a provisional `missing` record as a removal or a `restored` record as a new entry, and to say which `changed` records name no field |
 
 Resources are read-only views of the same data the tools return; every
 register resource carries the snapshot date and the `notice`. A resource read

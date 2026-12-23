@@ -38,11 +38,13 @@ FORBIDDEN_KEYS = {
 MISSING = object()
 
 
-def _fixtures() -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    snapshot = json.loads((FIXTURES / "latest.json").read_text(encoding="utf-8"))
+def _fixtures(suffix: str = "") -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    snapshot = json.loads((FIXTURES / f"latest{suffix}.json").read_text("utf-8"))
     changelog = [
         json.loads(line)
-        for line in (FIXTURES / "changelog.jsonl").read_text("utf-8").splitlines()
+        for line in (FIXTURES / f"changelog{suffix}.jsonl")
+        .read_text("utf-8")
+        .splitlines()
         if line.strip()
     ]
     return snapshot, changelog
@@ -68,6 +70,11 @@ def _setup(name: str, monkeypatch, tmp_path) -> None:
         _offline(monkeypatch, tmp_path)
         (tmp_path / "latest.json").write_bytes((FIXTURES / "latest.json").read_bytes())
         return
+    if name in {"v2", "v2_unfetched"}:  # all five registers, record version 2
+        snapshot, changelog = _fixtures("-v2")
+    if name == "v2_unfetched":
+        casps = next(r for r in snapshot["registers"] if r["slug"] == "casps")
+        casps.update(fetched=False, fetch_error="eval: HTTP 403", entries=[])
     if name == "fresh":
         snapshot = {**snapshot, "snapshot_date": date.today().isoformat()}
     if name == "no_extras":
@@ -185,6 +192,8 @@ def test_task(path, monkeypatch, tmp_path):
         assert _get(body, key) == value, key
     for key in expect.get("present", []):
         assert _get(body, key) is not MISSING, key
+    for key in expect.get("absent", []):
+        assert _get(body, key) is MISSING, key
     for key, needle in expect.get("contains", {}).items():
         assert needle in _get(body, key), key
     for key, floor in expect.get("greater", {}).items():

@@ -1,0 +1,22 @@
+{
+  "id": "search-no-match",
+  "description": "A search without a match names the registers searched and quotes the limits of ncasp.",
+  "setup": "v2",
+  "call": {
+    "tool": "search_micar_register",
+    "arguments": {
+      "query": "nobody by this name"
+    }
+  },
+  "expect": {
+    "isError": false,
+    "equals": {
+      "total_matches": 0,
+      "miss.kind": "no_match_in_snapshot",
+      "searched_registers.4.register": "ncasp"
+    },
+    "contains": {
+      "ncasp_note": "non-exhaustive"
+    }
+  }
+}
