@@ -54,7 +54,7 @@ For a scripted Claude Code session on a life insurer's pricing model, with its r
 }
 ```
 
-`match` says how the query string matched the name or LEI; it says nothing about the entity. `micar_register_changes(change_type="removed")` returns the same kind of cited record (snapshot date, register, entity) and notes that *"the register itself does not state why"* an entry was removed. With the extras installed, the lint and classify tools cite the provision behind each finding, for example `Anhang I Teil A MiCAR` (MiCAR Annex I, Part A), `Art. 5(1)(f) AIA`, `Annex III(4)(a) AIA`, and `Art. 51 AIA` for a general-purpose AI model with systemic risk. Sample output from synthetic inputs: [tools.md](tools.md#sample-lint-and-classify-output).
+`match` says how the query string matched the name or LEI; it says nothing about the entity. `micar_register_changes(change_type="removed")` returns the same kind of cited record (snapshot date, register, entity) and notes that *"the export does not state why a row disappeared"*. A search that finds nothing says why in `miss` ([tools.md](tools.md#empty-answers)). With the extras installed, the lint and classify tools cite the provision behind each finding, for example `Anhang I Teil A MiCAR` (MiCAR Annex I, Part A), `Art. 5(1)(f) AIA`, `Annex III(4)(a) AIA`, and `Art. 51 AIA` for a general-purpose AI model with systemic risk. Sample output from synthetic inputs: [tools.md](tools.md#sample-lint-and-classify-output).
 
 ## Why not just ask an LLM?
 

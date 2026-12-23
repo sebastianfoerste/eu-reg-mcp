@@ -1,0 +1,22 @@
+{
+  "id": "changes-restored",
+  "description": "A 'restored' record can be filtered, is listed again and is defined in the notice.",
+  "setup": "v2",
+  "call": {
+    "tool": "micar_register_changes",
+    "arguments": {
+      "change_type": "restored"
+    }
+  },
+  "expect": {
+    "isError": false,
+    "equals": {
+      "total_changes": 1,
+      "changes.0.entry_id": "a5",
+      "changes.0.still_listed": true
+    },
+    "contains": {
+      "notice": "'restored': a row that had been absent is listed again"
+    }
+  }
+}

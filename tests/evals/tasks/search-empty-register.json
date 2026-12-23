@@ -1,0 +1,25 @@
+{
+  "id": "search-empty-register",
+  "description": "A search in a register without entries says that the register is empty.",
+  "setup": "v2",
+  "call": {
+    "tool": "search_micar_register",
+    "arguments": {
+      "query": "example",
+      "register_slug": "art-wp"
+    }
+  },
+  "expect": {
+    "isError": false,
+    "equals": {
+      "total_matches": 0,
+      "miss.kind": "register_empty",
+      "searched_registers.0.register": "art-wp",
+      "searched_registers.0.entries": 0
+    },
+    "absent": [
+      "ncasp_note",
+      "contributing_authorities"
+    ]
+  }
+}

@@ -1,8 +1,8 @@
 """Guards that keep the fixtures invented and self-consistent.
 
 A row copied from the live register would still pass the other tests, so
-these check the fixture data itself, and the search ranking benchmark's
-snapshot in tests/evals/.
+these check the fixture data itself, in the version 1 and the version 2 record
+format, and the search ranking benchmark's snapshot in tests/evals/.
 """
 
 import json
@@ -12,13 +12,23 @@ from urllib.parse import urlsplit
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
-SNAPSHOT = json.loads((FIXTURES / "latest.json").read_text(encoding="utf-8"))
-CHANGELOG = [
-    json.loads(line)
-    for line in (FIXTURES / "changelog.jsonl").read_text(encoding="utf-8").splitlines()
-    if line.strip()
-]
+
+def _load(suffix):
+    snapshot = json.loads((FIXTURES / f"latest{suffix}.json").read_text("utf-8"))
+    changelog = [
+        json.loads(line)
+        for line in (FIXTURES / f"changelog{suffix}.jsonl")
+        .read_text("utf-8")
+        .splitlines()
+        if line.strip()
+    ]
+    return snapshot, changelog
+
+
+SNAPSHOT, CHANGELOG = _load("")
+SNAPSHOT_V2, CHANGELOG_V2 = _load("-v2")
 ENTRIES = [entry for reg in SNAPSHOT["registers"] for entry in reg.get("entries", [])]
+ENTRIES_V2 = [entry for reg in SNAPSHOT_V2["registers"] for entry in reg["entries"]]
 
 RANKING = json.loads(
     (Path(__file__).parent / "evals" / "ranking_snapshot.json").read_text("utf-8")
@@ -29,6 +39,7 @@ RANKING_ENTRIES = [
 
 # Reserved for documentation and testing (RFC 2606, RFC 6761).
 RESERVED_HOST_SUFFIXES = (".example", ".test", ".example.com")
+URL_KEYS = ("source_url", "fetched_from")
 
 
 def _lei_number(lei: str) -> int:
@@ -99,3 +110,39 @@ def test_added_entries_are_listed_and_removed_ones_are_not():
     assert set(last_change.values()) == {"added", "removed"}
     for entry_id, change in last_change.items():
         assert (entry_id in listed) == (change == "added"), (entry_id, change)
+
+
+def test_v2_fixture_leis_are_marked_and_fail_the_check_digits():
+    leis = {row["lei"] for row in [*ENTRIES_V2, *CHANGELOG_V2] if row.get("lei")}
+    assert leis
+    for lei in leis:
+        assert len(lei) == 20 and "EXAMPLE" in lei, lei
+        assert not _lei_check_digits_ok(lei), lei
+
+
+def test_v2_fixture_urls_use_reserved_hosts():
+    urls = [reg[key] for reg in SNAPSHOT_V2["registers"] for key in URL_KEYS]
+    urls += [row["wp_url"] for row in [*ENTRIES_V2, *CHANGELOG_V2]]
+    assert any(urls)
+    for url in filter(None, urls):
+        assert f".{_host(url)}".endswith(RESERVED_HOST_SUFFIXES), url
+
+
+def test_v2_change_log_agrees_with_the_snapshot():
+    dates = [record["snapshot_date"] for record in CHANGELOG_V2]
+    assert dates == sorted(dates) and dates[-1] <= SNAPSHOT_V2["snapshot_date"]
+    listed = {entry["entry_id"] for entry in ENTRIES_V2}
+    last_change = {
+        record["entry_id"]: record["change"]
+        for record in CHANGELOG_V2
+        if record["change"] != "baseline"
+    }
+    assert set(last_change.values()) == {"added", "changed", "removed", "restored"}
+    for entry_id, change in last_change.items():
+        assert (entry_id in listed) == (change != "removed"), (entry_id, change)
+
+
+def test_v2_kinds_appear_only_in_v2_records():
+    for record in [*CHANGELOG, *CHANGELOG_V2]:
+        if record["change"] in {"missing", "restored"}:
+            assert record["record_version"] == 2, record

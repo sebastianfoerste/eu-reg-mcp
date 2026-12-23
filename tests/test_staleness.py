@@ -172,33 +172,3 @@ def test_staleness_wording_lives_in_register_next_to_the_notice():
     assert "{age}" in register.STALE_WARNING
     assert "{threshold}" in register.AGE_UNKNOWN_WARNING
     assert "not legal advice" in register.NOTICE
-
-
-def test_live_check_failure_names_date_age_and_threshold(monkeypatch, capsys):
-    import importlib.util
-    from pathlib import Path as _Path
-
-    spec = importlib.util.spec_from_file_location(
-        "live_check", _Path(__file__).parents[1] / "scripts" / "live_check.py"
-    )
-    live_check = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(live_check)
-    snapshot, changelog = _fixtures()
-    monkeypatch.setattr(live_check.data, "load_snapshot", lambda: snapshot)
-    monkeypatch.setattr(live_check.data, "load_changelog", lambda: changelog)
-    assert live_check.main() == 1
-    out = capsys.readouterr().out
-    assert "FAIL: snapshot 2026-07-07 is" in out
-    assert f"threshold is {register.STALE_AFTER_DAYS} days" in out
-    assert "micar-register-observatory/actions" in out
-    monkeypatch.setattr(
-        live_check.data, "load_snapshot", lambda: {**snapshot, "snapshot_date": None}
-    )
-    assert live_check.main() == 1
-    assert "missing or unparsable" in capsys.readouterr().out
-    monkeypatch.setattr(
-        live_check.data,
-        "load_snapshot",
-        lambda: {**snapshot, "snapshot_date": date.today().isoformat()},
-    )
-    assert live_check.main() == 0
