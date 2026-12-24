@@ -82,7 +82,7 @@ The linter is [micar-whitepaper-linter](https://github.com/sebastianfoerste/mica
 
 Each statement below was read from the official page named on the date given; re-check before relying on a date.
 
-- **MiCAR register status.** ESMA's MiCA page states that Articles 109 and 110 of MiCA empower ESMA to publish a central register of crypto-asset white papers, authorised crypto-asset service providers and non-compliant entities, and that the interim register is available "as a collection of csv files until mid-2026 when it will be formally integrated into ESMA's IT systems" ([esma.europa.eu, MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica), read 2026-10-31, when the page still said so and showed "Last update: 30 October 2026"). The CSV file URLs may therefore change, and the observatory would then need updating. The register's legal basis is Art. 109 MiCAR (white papers, issuers of asset-referenced and e-money tokens, crypto-asset service providers) and Art. 110 MiCAR (non-compliant entities providing crypto-asset services): ESMA Interactive Single Rulebook, [Article 109](https://www.esma.europa.eu/publications-and-data/interactive-single-rulebook/mica/article-109-register-crypto-asset-white) and [Article 110](https://www.esma.europa.eu/publications-and-data/interactive-single-rulebook/mica/article-110-register-non-compliant-entities), read 2026-10-31. The `ncasp` register slug is the Art. 110 list.
+- **MiCAR register status.** ESMA's MiCA page states that Articles 109 and 110 of MiCA empower ESMA to publish a central register of crypto-asset white papers, authorised crypto-asset service providers and non-compliant entities, and that the interim register is available "as a collection of csv files until mid-2026 when it will be formally integrated into ESMA's IT systems" ([esma.europa.eu, MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica), read 2026-12-24, when the page still said so although mid-2026 had passed, and dated the CSV files "Last update: 22 December 2026"). The CSV file URLs may therefore change, and the observatory would then need updating. The register's legal basis is Art. 109 MiCAR (white papers, issuers of asset-referenced and e-money tokens, crypto-asset service providers) and Art. 110 MiCAR (non-compliant entities providing crypto-asset services): ESMA Interactive Single Rulebook, [Article 109](https://www.esma.europa.eu/publications-and-data/interactive-single-rulebook/mica/article-109-register-crypto-asset-white) and [Article 110](https://www.esma.europa.eu/publications-and-data/interactive-single-rulebook/mica/article-110-register-non-compliant-entities), read 2026-10-31. The `ncasp` register slug is the Art. 110 list.
 - **AI Act currency.** eu-ai-act-classifier 0.4.0, which `uv.lock` pins, and 0.2.2, the oldest version the `classify` extra accepts, apply Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744 (Digital Omnibus on AI), published in the Official Journal L series on 24 July 2026 and in force since 27 July 2026 (Publications Office metadata for CELEX 32026R1744, read 2026-10-31 through the SPARQL endpoint `https://publications.europa.eu/webapi/rdf/sparql`, because eur-lex.europa.eu answered this session's requests with challenge pages; the Commission's [AI policy page](https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai), read 2026-10-31, gives the same entry-into-force date). The application dates, as the consolidated Art. 113 shows them on the Commission's AI Act Service Desk ([Article 113](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-113), "based on the EUR-Lex consolidated version of the AI Act as at 27 July 2026", read 2026-10-31):
   - Annex III high-risk systems (Chapter III, Sections 1 to 3): from 2 December 2027 (Art. 113(c)(i));
   - Annex I high-risk systems: from 2 August 2028 (Art. 113(c)(ii));
@@ -172,8 +172,8 @@ HTTP 421.
 Every register answer carries what you need to check it:
 
 - search, summary and change answers: `snapshot_date`, `data_age_days` and
-  `stale` (true when the mirrored data is more than 10 days old, i.e. a weekly
-  refresh was missed), and `observatory_snapshot`, the observatory file the
+  `stale` (true when the mirrored data is more than 10 days old, i.e. it misses
+  at least one weekly refresh), and `observatory_snapshot`, the observatory file the
   server reads (on `main`; use `snapshot_date` to find the matching revision);
 - per search result, the register `entry_id` and `esma_source_url`, the ESMA
   file the entry came from; per register in the summary, its `esma_source_url`;
@@ -182,9 +182,9 @@ Every register answer carries what you need to check it:
   `entry_id` and, except on `baseline` records, `still_listed`: whether the
   entry is in the latest snapshot;
 - when `stale` is true, the answer's `warnings` end with a line that says so
-  in words: the snapshot date, its age in days, the 10-day threshold, that a
-  weekly observatory refresh was missed and the ESMA register may have changed
-  since, and to check ESMA's current file before relying on the answer; when
+  in words: the snapshot date, its age in days, the 10-day threshold, that this
+  copy misses at least one weekly observatory refresh and the ESMA register may
+  have changed since, and to check ESMA's current file before relying on the answer; when
   the snapshot date is missing or unparsable (`stale` null), a line says the
   age is unknown. A fresh snapshot adds no line, so `warnings` is empty unless
   a cached fallback is in use. The wording is `STALE_WARNING` and

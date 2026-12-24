@@ -82,6 +82,8 @@ def _assert_stale_line(line, snapshot_date="2026-07-07"):
     assert f"snapshot_date {snapshot_date}" in line
     assert f"stale after {register.STALE_AFTER_DAYS} days" in line
     assert "ESMA register may have changed" in line
+    # True for a skipped observatory refresh and for an old cached copy alike.
+    assert "this copy misses at least one refresh" in line
 
 
 @pytest.mark.parametrize(("name", "arguments"), REGISTER_CALLS)

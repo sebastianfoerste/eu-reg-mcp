@@ -13,7 +13,8 @@ from typing import Any
 MAX_RESULTS = 25
 MAX_CHANGES = 200  # most change records per page
 
-# The observatory refreshes weekly; older than this means a refresh was missed.
+# The observatory refreshes weekly; a copy older than this misses at least one
+# refresh, whether the observatory skipped it or the server could not fetch it.
 STALE_AFTER_DAYS = 10
 
 OBSERVATORY_DATA_URL = (
@@ -31,10 +32,10 @@ NOTICE = (
 STALE_WARNING = (
     "Register data may be out of date: this snapshot is {age} days old "
     "(snapshot_date {snapshot_date}; answers are flagged stale after {threshold} "
-    "days). The observatory refreshes weekly, so a refresh was missed and the "
-    "ESMA register may have changed since. Check ESMA's current register file "
-    "(esma_source_url in search and summary answers) before relying on this "
-    "answer."
+    "days). The observatory refreshes weekly, so this copy misses at least one "
+    "refresh and the ESMA register may have changed since. Check ESMA's current "
+    "register file (esma_source_url in search and summary answers) before relying "
+    "on this answer."
 )
 AGE_UNKNOWN_WARNING = (
     "Register data age is unknown: the snapshot date is missing or unparsable "
