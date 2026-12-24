@@ -34,7 +34,8 @@ jobs:
       # Audit the lock as exported (pinned and hashed) rather than letting
       # pip-audit re-resolve it with pip in its own venv, which runs under the
       # runner's default Python (3.12, below requires-python). --python 3.13
-      # evaluates the environment markers under the project's Python.
+      # evaluates the environment markers under the project's minimum
+      # Python.
       - run: uv export --frozen --all-extras --no-emit-project > audit-requirements.txt
       - run: uvx --python 3.13 pip-audit@2.10.1 --disable-pip --require-hashes -r audit-requirements.txt
       - run: uvx zizmor@1.31.1 --offline .github/workflows/
