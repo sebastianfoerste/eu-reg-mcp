@@ -282,14 +282,32 @@ def classify_eu_ai_act_system(profile_json: str = "") -> models.ClassifyResponse
 
 # Registration order is the tools/list order. Each tool runs in a worker
 # thread (see _in_thread); the plain functions above serve the CLI and tests.
-for _fn, _title, _annotations in (
-    (search_micar_register, "Search the MiCAR register", READ_ONLY),
-    (micar_register_summary, "MiCAR register summary", READ_ONLY),
-    (micar_register_changes, "MiCAR register changes", READ_ONLY),
-    (lint_micar_whitepaper, "Lint a MiCAR white paper", LOCAL_READ_ONLY),
-    (classify_eu_ai_act_system, "Classify an AI system (AI Act)", LOCAL_READ_ONLY),
-):
-    mcp.add_tool(_in_thread(_fn), title=_title, annotations=_annotations)
+# One call per tool, not a loop: _in_thread's ParamSpec needs a single signature.
+mcp.add_tool(
+    _in_thread(search_micar_register),
+    title="Search the MiCAR register",
+    annotations=READ_ONLY,
+)
+mcp.add_tool(
+    _in_thread(micar_register_summary),
+    title="MiCAR register summary",
+    annotations=READ_ONLY,
+)
+mcp.add_tool(
+    _in_thread(micar_register_changes),
+    title="MiCAR register changes",
+    annotations=READ_ONLY,
+)
+mcp.add_tool(
+    _in_thread(lint_micar_whitepaper),
+    title="Lint a MiCAR white paper",
+    annotations=LOCAL_READ_ONLY,
+)
+mcp.add_tool(
+    _in_thread(classify_eu_ai_act_system),
+    title="Classify an AI system (AI Act)",
+    annotations=LOCAL_READ_ONLY,
+)
 
 
 def _json(result: BaseModel | dict[str, Any]) -> str:
