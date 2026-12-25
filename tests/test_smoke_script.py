@@ -1,6 +1,7 @@
 import importlib.util
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -40,3 +41,16 @@ def test_uvx_server_gets_no_virtual_environment(smoke, venv_on_path, uvx):
 
 def test_other_server_commands_keep_the_callers_environment(smoke, venv_on_path):
     assert smoke.server_env(["eu-reg-mcp"]) == dict(os.environ)
+
+
+@pytest.mark.parametrize(
+    "names", [("isError", "structuredContent"), ("is_error", "structured_content")]
+)
+def test_results_are_read_from_either_sdk_major(smoke, names):
+    is_error, structured = names
+    text = [SimpleNamespace(text="boom")]
+    good = SimpleNamespace(content=text, **{is_error: False, structured: {"a": 1}})
+    assert smoke._payload(good) == {"a": 1}
+    bad = SimpleNamespace(content=text, **{is_error: True, structured: None})
+    with pytest.raises(SystemExit, match="boom"):
+        smoke._payload(bad)

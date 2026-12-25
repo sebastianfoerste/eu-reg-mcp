@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -77,12 +78,19 @@ def server_env(command: list[str]) -> dict[str, str]:
     return env
 
 
+def _field(model: Any, name: str) -> Any:
+    """Read a protocol field: ``isError`` on mcp 1.x, ``is_error`` on 2.x."""
+    if hasattr(model, name):
+        return getattr(model, name)
+    return getattr(model, re.sub(r"(?=[A-Z])", "_", name).lower())
+
+
 def _payload(result: Any) -> dict[str, Any]:
-    if result.isError:
+    if _field(result, "isError"):
         text = " ".join(getattr(block, "text", "") for block in result.content)
         raise SystemExit(f"FAIL: tool returned an error: {text[:500]}")
-    if result.structuredContent is not None:
-        structured = result.structuredContent
+    structured = _field(result, "structuredContent")
+    if structured is not None:
         # FastMCP wraps non-object return types as {"result": ...}.
         return structured.get("result", structured)
     return json.loads(result.content[0].text)
@@ -115,7 +123,7 @@ async def run(
         # First start may build the environment and download the extras.
         with anyio.fail_after(init_timeout):
             init = await session.initialize()
-        info = init.serverInfo
+        info = _field(init, "serverInfo")
         print(f"serverInfo: name={info.name} version={info.version}")
 
         with anyio.fail_after(call_timeout):

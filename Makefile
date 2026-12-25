@@ -1,10 +1,13 @@
-.PHONY: install test lint smoke run
+.PHONY: install test test-mcp2x lint smoke run
 
 install:
 	uv sync --extra lint --extra classify
 
 test:
 	uv run pytest -q
+
+test-mcp2x:
+	scripts/test_mcp2x.sh
 
 lint:
 	uv run ruff check .

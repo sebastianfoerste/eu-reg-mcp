@@ -9,6 +9,8 @@ citation links remain an open decision (ADR 0008).
 
 from __future__ import annotations
 
+import re
+
 VERIFIED_ON = "2026-10-31"
 
 LEGAL_SOURCES: tuple[dict[str, str], ...] = (
@@ -46,3 +48,22 @@ LEGAL_SOURCES: tuple[dict[str, str], ...] = (
         "verified_on": VERIFIED_ON,
     },
 )
+
+_ACT_NUMBER = re.compile(r"(?:regulation\s+)?(?:\(eu\)\s+)?(\d{4}/\d+)", re.IGNORECASE)
+
+
+def find(identifier: str) -> dict[str, str] | None:
+    """The entry of LEGAL_SOURCES that a CELEX number, an ELI or the number of a
+    regulation ("2023/1114", "Regulation (EU) 2023/1114") names.
+
+    Offline and exact. None means only that the act is not listed above.
+    """
+    wanted = identifier.strip()
+    number = _ACT_NUMBER.fullmatch(wanted)
+    for entry in LEGAL_SOURCES:
+        names = {entry["celex"], entry["eli"], entry.get("consolidated_eli")}
+        if wanted in names or (
+            number and entry["eli"].endswith(f"/eli/reg/{number[1]}/oj")
+        ):
+            return dict(entry)
+    return None

@@ -74,6 +74,7 @@ exclude = ["docs/research/"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]  # for tests/mcp_client.py, also from tests/evals
 
 # --cov-fail-under compares the total rounded to this many decimals. With the
 # default of 0, a total of 94.68 rounds to 95 and passes the 95 % gate.
@@ -90,3 +91,7 @@ select = ["E", "F", "I", "UP", "B"]
 python_version = "3.13"
 files = ["src"]
 ignore_missing_imports = true
+# Each run checks one SDK adapter: this one mcp 1.x, scripts/test_mcp2x.sh
+# mcp 2.x (with --always-true MCP_V2 and _v1.py left out instead).
+always_false = ["MCP_V2"]
+exclude = ['_sdk/_v2\.py$']

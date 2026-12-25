@@ -15,6 +15,7 @@ from eu_reg_mcp.integrations import (
     REVIEW_NOTICE,
     SCHEMA_HINT,
     _invalid_profile,
+    classifier_available,
     classify_ai_system,
     lint_whitepaper,
 )
@@ -455,3 +456,10 @@ def test_classify_annex_iii_5b_deployer_is_high_risk_with_art_26_and_27():
     }
     assert {"Art. 26 AIA", "Art. 27 AIA"} <= deployer_items
     assert classification["disclaimer"]
+
+
+def test_classifier_is_unavailable_without_its_package(monkeypatch):
+    # As if never imported, and not installed.
+    monkeypatch.delitem(sys.modules, "eu_ai_act_classifier.local_api", raising=False)
+    monkeypatch.setitem(sys.modules, "eu_ai_act_classifier", None)
+    assert classifier_available() is False

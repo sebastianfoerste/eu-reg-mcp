@@ -1,5 +1,7 @@
+import io
 import json
 import urllib.error
+from pathlib import Path
 
 import pytest
 
@@ -194,3 +196,44 @@ def test_clear_cache_resets_the_fallback_window(monkeypatch, clock):
     assert data.load_snapshot()["snapshot_date"] == "2026-07-07"
     assert len(calls) == 2 * data.FETCH_ATTEMPTS
     assert len(data.fallback_warnings([data.SNAPSHOT_FILE])) == 1
+
+
+def test_cache_dir_without_an_override(monkeypatch, tmp_path):
+    monkeypatch.delenv("EU_REG_MCP_CACHE_DIR")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
+    assert data.cache_dir() == tmp_path / "xdg" / "eu-reg-mcp"
+    monkeypatch.delenv("XDG_CACHE_HOME")
+    assert data.cache_dir() == Path.home() / ".cache" / "eu-reg-mcp"
+
+
+def test_requests_name_the_client_and_time_out(monkeypatch):
+    seen = {}
+
+    def urlopen(request, timeout):
+        seen.update(url=request.full_url, timeout=timeout)
+        seen["agent"] = request.get_header("User-agent")
+        return io.BytesIO(GOOD)
+
+    monkeypatch.setattr(data.urllib.request, "urlopen", urlopen)
+    assert data.load_snapshot() == json.loads(GOOD)
+    assert seen == {
+        "url": data.LATEST_URL,
+        "timeout": data.FETCH_TIMEOUT_SECONDS,
+        "agent": data.USER_AGENT,
+    }
+
+
+@pytest.mark.parametrize(
+    ("snapshot", "problem"),
+    [
+        ([], "snapshot must be a JSON object"),
+        ({"registers": {}}, "snapshot.registers must be a list"),
+        ({"registers": ["casps"]}, "each register must be an object"),
+        ({"registers": [{"entries": ["a1"]}]}, "register.entries must be a list"),
+    ],
+)
+def test_malformed_snapshots_are_rejected(monkeypatch, tmp_path, snapshot, problem):
+    fake_get(monkeypatch, [json.dumps(snapshot).encode()])
+    with pytest.raises(data.DataError, match=problem):
+        data.load_snapshot()
+    assert not (tmp_path / data.SNAPSHOT_FILE).exists()
