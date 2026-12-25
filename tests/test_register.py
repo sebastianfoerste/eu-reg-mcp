@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from eu_reg_mcp.register import NOTICE, recent_changes, search_entries, summarize
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -194,3 +196,17 @@ def test_search_reports_next_offset_and_match_basis():
     assert result["next_offset"] is None
     assert result["results"][0]["match"] == {"score": 1.0, "basis": "exact_name"}
     assert search_entries(SNAPSHOT, "")["results"][0]["match"] is None
+
+
+@pytest.mark.parametrize(
+    ("query", "match"),
+    [
+        ("issuer", {"score": 0.85, "basis": "whole_words"}),
+        ("iss", {"score": 0.7, "basis": "word_start"}),
+        ("suer", {"score": 0.6, "basis": "substring"}),
+    ],
+)
+def test_partial_names_rank_as_documented(query, match):
+    (hit,) = search_entries(SNAPSHOT, query, "all", "")["results"]
+    assert hit["entity_name"].startswith("Example Issuer")
+    assert hit["match"] == match

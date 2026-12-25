@@ -24,4 +24,10 @@ The same workflow runs `scripts/live_check.py`, which reads the observatory's `l
 
 `tests/test_live_check.py` covers each case offline.
 
+## MCP SDK versions
+
+The server requires mcp 1.x. Only `src/eu_reg_mcp/_sdk/` imports the SDK: `_v1.py` runs on 1.x, `_v2.py` on 2.x, and `_sdk/__init__.py` picks one at import. Tests read answers through `tests/mcp_client.py`, which returns the same JSON on both.
+
+`make test-mcp2x` (`scripts/test_mcp2x.sh`, optionally with a version such as `2.3.0`) runs the suite with its coverage gate, mypy and the smoke script against mcp 2.x in temporary environments; the checkout's `.venv`, `pyproject.toml` and `uv.lock` stay as they are. CI runs it in the job "mcp 2.x (informational)", which does not fail the workflow. `uv run mypy` checks `_v1.py` and leaves out `_v2.py`; the script does the reverse. Background and open steps: [mcp-2x-migration-plan.md](mcp-2x-migration-plan.md).
+
 Design background: the October 2026 competitive research is in [`docs/research/`](research/) (landscape, feature matrix, design teardown, adaptation plan), and architecture decisions are in [`docs/adr/`](adr/). Live register captures made during research stay in the git-ignored `research/_captures/`.

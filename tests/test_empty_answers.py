@@ -8,7 +8,7 @@ from pathlib import Path
 import anyio
 import jsonschema
 import pytest
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp_client import connect
 
 from eu_reg_mcp import data, server
 from eu_reg_mcp.models import Miss
@@ -248,16 +248,18 @@ def test_empty_answers_over_mcp(monkeypatch, snapshot, arguments, kind):
     monkeypatch.setattr(data, "load_snapshot", lambda: snapshot)
 
     async def run():
-        async with create_connected_server_and_client_session(server.mcp) as client:
-            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        async with connect(server.mcp) as client:
+            tools = {
+                tool["name"]: tool for tool in (await client.list_tools())["tools"]
+            }
             result = await client.call_tool("search_micar_register", arguments)
             return tools["search_micar_register"], result
 
     tool, result = anyio.run(run)
-    assert result.isError is False
-    body = result.structuredContent
-    jsonschema.validate(body, tool.outputSchema)
-    assert json.loads(result.content[0].text) == body
+    assert result["isError"] is False
+    body = result["structuredContent"]
+    jsonschema.validate(body, tool["outputSchema"])
+    assert json.loads(result["content"][0]["text"]) == body
     assert body.get("miss", {}).get("kind") == kind
     # Optional keys are left out when unset, never sent as null.
     assert all(body[key] is not None for key in EXTRAS & body.keys())

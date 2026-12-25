@@ -9,7 +9,7 @@ from pathlib import Path
 import anyio
 import jsonschema
 import pytest
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp_client import connect
 
 from eu_reg_mcp import data, integrations, server
 from eu_reg_mcp.errors import ERROR_CODES
@@ -31,8 +31,10 @@ def offline_data(monkeypatch):
 
 def call(name, arguments=None):
     async def run():
-        async with create_connected_server_and_client_session(server.mcp) as client:
-            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        async with connect(server.mcp) as client:
+            tools = {
+                tool["name"]: tool for tool in (await client.list_tools())["tools"]
+            }
             result = await client.call_tool(name, arguments or {})
             return tools[name], result
 
@@ -40,11 +42,11 @@ def call(name, arguments=None):
 
 
 def assert_error(result, code):
-    assert result.isError is True
+    assert result["isError"] is True
     # Errors carry their JSON as text only: structuredContent must match the
     # success outputSchema, and TypeScript clients validate it even on errors.
-    assert result.structuredContent is None
-    body = json.loads(result.content[0].text)
+    assert "structuredContent" not in result
+    body = json.loads(result["content"][0]["text"])
     assert body["code"] == code
     assert body["error"]
     assert body["notice"]
@@ -61,25 +63,25 @@ def assert_error(result, code):
 )
 def test_register_output_matches_declared_schema(offline_data, name, arguments):
     tool, result = call(name, arguments)
-    assert result.isError is False
-    assert tool.title
-    jsonschema.validate(result.structuredContent, tool.outputSchema)
+    assert result["isError"] is False
+    assert tool["title"]
+    jsonschema.validate(result["structuredContent"], tool["outputSchema"])
     # The JSON text block and structuredContent carry the same object.
-    assert json.loads(result.content[0].text) == result.structuredContent
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
     for key in ("snapshot_date", "data_age_days", "stale", "notice"):
-        assert key in result.structuredContent
-    assert list(result.structuredContent)[-1] == "notice"
+        assert key in result["structuredContent"]
+    assert list(result["structuredContent"])[-1] == "notice"
 
 
 def test_output_schemas_are_field_level():
     async def run():
-        async with create_connected_server_and_client_session(server.mcp) as client:
-            return (await client.list_tools()).tools
+        async with connect(server.mcp) as client:
+            return (await client.list_tools())["tools"]
 
     for tool in anyio.run(run):
-        assert tool.outputSchema is not None
-        assert "notice" in tool.outputSchema["properties"], tool.name
-        assert "notice" in tool.outputSchema["required"], tool.name
+        assert tool["outputSchema"] is not None
+        assert "notice" in tool["outputSchema"]["properties"], tool["name"]
+        assert "notice" in tool["outputSchema"]["required"], tool["name"]
 
 
 def test_unknown_register_slug_is_invalid_input(offline_data):
@@ -115,9 +117,9 @@ def test_cached_fallback_is_a_warning(monkeypatch, tmp_path):
     monkeypatch.setattr(data, "_get", offline)
     data.clear_cache()
     _, result = call("search_micar_register", {"query": "example"})
-    assert result.isError is False
-    assert result.structuredContent["snapshot_date"] == "2026-07-07"
-    assert "last good cached copy" in result.structuredContent["warnings"][0]
+    assert result["isError"] is False
+    assert result["structuredContent"]["snapshot_date"] == "2026-07-07"
+    assert "last good cached copy" in result["structuredContent"]["warnings"][0]
     data.clear_cache()
 
 
@@ -144,10 +146,10 @@ def test_classify_empty_profile_example_reaches_the_client():
     # gets: a key missing from ClassifyResponse would be dropped silently.
     pytest.importorskip("eu_ai_act_classifier.local_api")
     tool, result = call("classify_eu_ai_act_system", {"profile_json": ""})
-    assert result.isError is False
-    jsonschema.validate(result.structuredContent, tool.outputSchema)
-    assert json.loads(result.content[0].text) == result.structuredContent
-    body = result.structuredContent
+    assert result["isError"] is False
+    jsonschema.validate(result["structuredContent"], tool["outputSchema"])
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+    body = result["structuredContent"]
     assert body["example_profile"] == integrations.EXAMPLE_PROFILE
     json_schema = body["profile_json_schema"]
     assert json_schema["required"] == ["name"]
@@ -253,11 +255,11 @@ def test_change_filters_over_mcp(offline_data):
         "micar_register_changes",
         {"since": "2026-07-07", "until": "2026-07-07", "member_state": "MT"},
     )
-    jsonschema.validate(result.structuredContent, tool.outputSchema)
-    assert [c["entry_id"] for c in result.structuredContent["changes"]] == ["a3"]
-    assert result.structuredContent["changes"][0]["still_listed"] is False
+    jsonschema.validate(result["structuredContent"], tool["outputSchema"])
+    assert [c["entry_id"] for c in result["structuredContent"]["changes"]] == ["a3"]
+    assert result["structuredContent"]["changes"][0]["still_listed"] is False
     _, by_lei = call("micar_register_changes", {"lei": "529900EXAMPLELEI0001"})
-    assert [c["entry_id"] for c in by_lei.structuredContent["changes"]] == ["a1"]
+    assert [c["entry_id"] for c in by_lei["structuredContent"]["changes"]] == ["a1"]
 
 
 def test_bad_date_is_invalid_input(offline_data):
@@ -275,13 +277,10 @@ def test_tools_list_input_side_stays_within_budget():
     # Names, titles, descriptions and inputSchemas: what a model reads to pick a
     # tool. 2,904 bytes was the pre-typed-output baseline (2026-10-20).
     async def run():
-        async with create_connected_server_and_client_session(server.mcp) as client:
-            return (await client.list_tools()).tools
+        async with connect(server.mcp) as client:
+            return (await client.list_tools())["tools"]
 
-    listed = [
-        tool.model_dump(by_alias=True, exclude_none=True, mode="json")
-        for tool in anyio.run(run)
-    ]
+    listed = anyio.run(run)
     for tool in listed:
         tool.pop("outputSchema", None)
     assert len(json.dumps(listed, separators=(",", ":"))) <= 2904
@@ -340,12 +339,12 @@ def test_error_results_never_contradict_the_output_schema(
         "eu_reg_mcp.integrations.shutil.which", lambda _: "/usr/bin/micar-lint"
     )
     tool, result = call(name, arguments)
-    assert result.isError is True
+    assert result["isError"] is True
     # The spec requires structuredContent to match outputSchema, and the
     # TypeScript client checks it even on errors; ours sends none on errors.
-    if result.structuredContent is not None:
-        jsonschema.validate(result.structuredContent, tool.outputSchema)
-    assert json.loads(result.content[0].text)["code"]
+    if "structuredContent" in result:
+        jsonschema.validate(result["structuredContent"], tool["outputSchema"])
+    assert json.loads(result["content"][0]["text"])["code"]
 
 
 def test_fallback_warning_names_only_files_the_answer_read(monkeypatch, tmp_path):
@@ -366,7 +365,7 @@ def test_fallback_warning_names_only_files_the_answer_read(monkeypatch, tmp_path
     monkeypatch.setattr(data, "_get", changelog_down)
     data.clear_cache()
     _, changes = call("micar_register_changes", {})
-    assert "changelog.jsonl" in changes.structuredContent["warnings"][0]
+    assert "changelog.jsonl" in changes["structuredContent"]["warnings"][0]
     _, search = call("search_micar_register", {"query": "example"})
-    assert search.structuredContent["warnings"] == []
+    assert search["structuredContent"]["warnings"] == []
     data.clear_cache()

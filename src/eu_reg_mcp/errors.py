@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any, Literal
 
-from mcp.types import CallToolResult, TextContent
+from eu_reg_mcp._sdk import CallToolResult, error_result
 
 ErrorCode = Literal[
     "data_unavailable",  # register data could not be loaded and no cache exists
@@ -52,8 +52,4 @@ class ToolFailure(Exception):
         return body
 
     def to_result(self) -> CallToolResult:
-        body = self.payload()
-        text = json.dumps(body, ensure_ascii=False, indent=2)
-        return CallToolResult(
-            content=[TextContent(type="text", text=text)], isError=True
-        )
+        return error_result(json.dumps(self.payload(), ensure_ascii=False, indent=2))

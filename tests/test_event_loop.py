@@ -10,7 +10,7 @@ from pathlib import Path
 
 import anyio
 import pytest
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp_client import connect
 
 from eu_reg_mcp import data, server
 
@@ -37,15 +37,25 @@ def isolated(monkeypatch, tmp_path):
 
 
 def test_tools_run_through_threaded_wrappers_of_the_sync_functions():
-    for name in TOOLS:
-        registered = server.mcp._tool_manager.get_tool(name)
-        assert registered is not None
-        assert inspect.iscoroutinefunction(registered.fn), name
+    class Recorder:
+        def __init__(self):
+            self.functions = {}
+
+        def add_tool(self, fn, **_):
+            self.functions[fn.__name__] = fn
+
+    # add_tools is what registers the tools on server.mcp; it gets a recorder
+    # here because the SDK has no public way to read a registered function.
+    recorder = Recorder()
+    server.add_tools(recorder)
+    assert list(recorder.functions) == TOOLS
+    for name, registered in recorder.functions.items():
+        assert inspect.iscoroutinefunction(registered), name
         sync = getattr(server, name)
         assert not inspect.iscoroutinefunction(sync)
-        assert registered.fn.__wrapped__ is sync
-        assert registered.fn.__doc__ == sync.__doc__
-        assert inspect.signature(registered.fn) == inspect.signature(sync)
+        assert registered.__wrapped__ is sync
+        assert registered.__doc__ == sync.__doc__
+        assert inspect.signature(registered) == inspect.signature(sync)
 
 
 def test_register_resources_are_threaded_too():
@@ -65,13 +75,13 @@ def test_slow_fetch_does_not_block_other_requests(isolated, monkeypatch):
 
     async def run():
         timings = {}
-        async with create_connected_server_and_client_session(server.mcp) as client:
+        async with connect(server.mcp) as client:
 
             async def summary():
                 started = anyio.current_time()
                 result = await client.call_tool("micar_register_summary", {})
                 timings["tool"] = anyio.current_time() - started
-                timings["ok"] = result.isError is False
+                timings["ok"] = result["isError"] is False
 
             async with anyio.create_task_group() as tg:
                 tg.start_soon(summary)
@@ -79,7 +89,7 @@ def test_slow_fetch_does_not_block_other_requests(isolated, monkeypatch):
                 started = anyio.current_time()
                 tools = await client.list_tools()
                 timings["list"] = anyio.current_time() - started
-                timings["names"] = {t.name for t in tools.tools}
+                timings["names"] = {t["name"] for t in tools["tools"]}
         return timings
 
     timings = anyio.run(run)

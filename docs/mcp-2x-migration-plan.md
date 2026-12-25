@@ -1,6 +1,6 @@
 # mcp 2.x migration plan
 
-- **Status:** Plan only. No code, dependency bound or lockfile has changed; `pyproject.toml` still requires `mcp>=1.30.0,<2`. The port is an owner decision ([ADR 0001](adr/0001-typed-output-and-error-model.md), consequences).
+- **Status:** Steps 1 to 4 are built (2026-12-25, see [Implementation status](#implementation-status)). The dependency bound and the lockfile have not changed; `pyproject.toml` still requires `mcp>=1.30.0,<2`. Lifting the bound (step 5) is an owner decision ([ADR 0001](adr/0001-typed-output-and-error-model.md), consequences). The sections below describe the code before the adapter, as measured on the commit named here.
 - **Date:** 2026-12-24
 - **Measured on:** commit `50d1ecd`; mcp 1.30.0 (locked), 2.3.0 and 2.4.1 (newest on PyPI on this date); Python 3.13, and 3.14 with 2.4.1 only.
 
@@ -12,6 +12,34 @@ Lifting the bound breaks the server at import, as observatory issue #17 recorded
 - a straightforward port of `--host 0.0.0.0` stops checking the Host header.
 
 A prototype adapter module, written outside this repository, ran the server on 1.30.0, 2.3.0 and 2.4.1. The design below is based on it.
+
+## Implementation status
+
+Built on 2026-12-25, steps 1 to 4 together:
+
+- **Adapter.** `src/eu_reg_mcp/_sdk/` as designed below. One addition: the localhost Host and Origin list (`_localhost.py`) is passed explicitly on 1.x as well, where it equals the SDK's default.
+- **1.x is unchanged.** Before and after the change, the raw stdio lines and HTTP answers (status, headers, body) to 130 requests were byte-identical on 1.30.0: lists, tool answers and errors, resources, prompts, and Host and Origin headers with `--host 127.0.0.1` and `0.0.0.0`.
+- **Tests.** The 421 and 403 answers are tested for five `--host` values, on 2.x also for a `2026-07-28` request. With the explicit list taken out, those tests fail on both majors. The compacted schemas and the 9,874 bytes of `tools/list` are tested too.
+- **mypy.** The setting this plan had not tested is `always_false = ["MCP_V2"]` with an `exclude` in `pyproject.toml`; the 2.x run uses `--always-true MCP_V2`.
+- **Runner.** `scripts/test_mcp2x.sh`, and the CI job "mcp 2.x (informational)", which installs the newest 2.x and does not fail the workflow.
+
+| SDK | Python | Suite | Coverage | mypy |
+| --- | --- | --- | --- | --- |
+| 1.30.0 | 3.13, 3.14, 3.15 | 400 passed | 96.22 % | clean |
+| 2.3.0 | 3.15 | 400 passed in each protocol mode | 95.68 % | clean |
+| 2.4.1 | 3.13, 3.15 | 400 passed in each protocol mode | 95.68 % | clean |
+
+The two protocol modes of the in-memory client are the `initialize` handshake and `2026-07-28`.
+
+What must hold before step 5, on 2026-12-25:
+
+| Condition | State |
+| --- | --- |
+| Full suite, coverage of at least 95 % | met |
+| Every tool and resource failure carries `code` and `notice` | **open for resources.** Every tool failure and every anticipated resource failure does. An unexpected exception inside a resource does not, on either major: 1.30.0 sends the exception's text, 2.4.1 only `Error reading resource <uri>`. Fixing it changes 1.x answers |
+| A foreign Host header gets 421 for every `--host` value | met for the five values tested |
+| Smoke script for each pairing of client and server | met; the script runs the three pairings with 2.x, the `install-smoke` job the one without |
+| `pip-audit` reports nothing for the 2.x dependencies | met for the locked environment with 2.4.1 |
 
 ## Current SDK usage
 

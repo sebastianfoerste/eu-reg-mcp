@@ -17,7 +17,7 @@ from typing import Any
 
 import anyio
 import pytest
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp_client import connect
 
 from eu_reg_mcp import data, integrations, register, server
 
@@ -122,21 +122,21 @@ def _keys(body: Any) -> set[str]:
 
 def _run(call: dict[str, Any]) -> tuple[Any, bool | None]:
     async def go():
-        async with create_connected_server_and_client_session(server.mcp) as client:
+        async with connect(server.mcp) as client:
             if "tool" in call:
                 result = await client.call_tool(call["tool"], call["arguments"])
-                text = json.loads(result.content[0].text)
-                if result.isError:
+                text = json.loads(result["content"][0]["text"])
+                if result["isError"]:
                     # Error JSON goes in the text block only (see errors.py).
-                    assert result.structuredContent is None
+                    assert "structuredContent" not in result
                     return text, True
-                assert text == result.structuredContent, "text and structured differ"
-                return result.structuredContent, result.isError
+                assert text == result["structuredContent"], "text and structured differ"
+                return result["structuredContent"], result["isError"]
             if "resource" in call:
                 result = await client.read_resource(call["resource"])
-                return json.loads(result.contents[0].text), None
+                return json.loads(result["contents"][0]["text"]), None
             prompt = await client.get_prompt(call["prompt"], call["arguments"])
-            return {"text": prompt.messages[0].content.text}, None
+            return {"text": prompt["messages"][0]["content"]["text"]}, None
 
     return anyio.run(go)
 

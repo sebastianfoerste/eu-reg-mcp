@@ -13,7 +13,7 @@ from pathlib import Path
 import anyio
 import jsonschema
 import pytest
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp_client import connect
 
 from eu_reg_mcp import data, register, server
 
@@ -60,8 +60,10 @@ def undated_data(monkeypatch):
 
 def call(name, arguments):
     async def run():
-        async with create_connected_server_and_client_session(server.mcp) as client:
-            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        async with connect(server.mcp) as client:
+            tools = {
+                tool["name"]: tool for tool in (await client.list_tools())["tools"]
+            }
             result = await client.call_tool(name, arguments)
             return tools[name], result
 
@@ -70,9 +72,9 @@ def call(name, arguments):
 
 def read(uri):
     async def run():
-        async with create_connected_server_and_client_session(server.mcp) as client:
+        async with connect(server.mcp) as client:
             result = await client.read_resource(uri)
-            return json.loads(result.contents[0].text)
+            return json.loads(result["contents"][0]["text"])
 
     return anyio.run(run)
 
@@ -89,31 +91,31 @@ def _assert_stale_line(line, snapshot_date="2026-07-07"):
 @pytest.mark.parametrize(("name", "arguments"), REGISTER_CALLS)
 def test_stale_answers_end_with_the_staleness_line(stale_data, name, arguments):
     tool, result = call(name, arguments)
-    body = result.structuredContent
-    assert result.isError is False and body["stale"] is True
+    body = result["structuredContent"]
+    assert result["isError"] is False and body["stale"] is True
     _assert_stale_line(body["warnings"][-1])
     assert str(body["data_age_days"]) in body["warnings"][-1]
     # The outputSchema is unchanged: warnings was already a list of strings.
-    jsonschema.validate(body, tool.outputSchema)
+    jsonschema.validate(body, tool["outputSchema"])
     assert list(body)[-1] == "notice"
 
 
 @pytest.mark.parametrize(("name", "arguments"), REGISTER_CALLS)
 def test_fresh_answers_carry_no_warnings(fresh_data, name, arguments):
     _, result = call(name, arguments)
-    assert result.structuredContent["stale"] is False
-    assert result.structuredContent["warnings"] == []
+    assert result["structuredContent"]["stale"] is False
+    assert result["structuredContent"]["warnings"] == []
 
 
 @pytest.mark.parametrize(("name", "arguments"), REGISTER_CALLS)
 def test_undated_snapshot_says_the_age_is_unknown(undated_data, name, arguments):
     tool, result = call(name, arguments)
-    body = result.structuredContent
+    body = result["structuredContent"]
     assert body["stale"] is None and body["data_age_days"] is None
     line = body["warnings"][-1]
     assert "age is unknown" in line and "snapshot_date unknown" in line
     assert "days old" not in line
-    jsonschema.validate(body, tool.outputSchema)
+    jsonschema.validate(body, tool["outputSchema"])
 
 
 def test_fallback_line_comes_before_the_staleness_line(monkeypatch, tmp_path):
@@ -130,7 +132,7 @@ def test_fallback_line_comes_before_the_staleness_line(monkeypatch, tmp_path):
         _, result = call("micar_register_summary", {})
     finally:
         data.clear_cache()
-    warnings = result.structuredContent["warnings"]
+    warnings = result["structuredContent"]["warnings"]
     assert len(warnings) == 2
     assert "last good cached copy" in warnings[0]
     _assert_stale_line(warnings[1])

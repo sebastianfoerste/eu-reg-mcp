@@ -1,7 +1,9 @@
 """Version and name agree everywhere a release reads them."""
 
+import importlib.metadata
 import json
 import re
+import runpy
 import tomllib
 from pathlib import Path
 
@@ -36,3 +38,12 @@ def test_newest_changelog_heading_is_this_or_a_proposed_later_version():
     else:
         assert heading == version
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", when)
+
+
+def test_a_source_tree_without_metadata_has_no_version(monkeypatch):
+    def not_installed(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", not_installed)
+    package = runpy.run_path(str(ROOT / "src" / "eu_reg_mcp" / "__init__.py"))
+    assert package["__version__"] == "0+unknown"

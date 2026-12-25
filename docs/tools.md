@@ -154,6 +154,12 @@ uvx eu-reg-mcp changes --type removed --limit 10
 uvx eu-reg-mcp --version                       # eu-reg-mcp <version>
 ```
 
+After 0.2.0, `eu-reg-mcp source 2023/1114` prints the CELEX and ELI identifiers
+of an EU act with the date they were verified. It takes a CELEX number, an ELI or
+the number of a regulation, works offline and knows only the acts that
+`eu-reg://about` lists under `legal_sources`; for any other act it says so and
+exits with status 1. It does not query EUR-Lex or CELLAR.
+
 Bad inputs fail the same way as any other error: `--member-state germany`, a
 negative `--offset` or `--limit 0` print the `invalid_input` JSON (with its
 `hint`) and exit with status 1, instead of printing an empty result.
@@ -165,7 +171,28 @@ localhost or behind your own access control. With recent mcp releases, only
 requests whose Host header is `localhost`, `127.0.0.1` or `[::1]` with a port
 (such as `localhost:8000`) are answered, whatever address `--host` binds to: a
 reverse proxy must send such a Host header, otherwise the server returns
-HTTP 421.
+HTTP 421. The Origin check and what these checks do not protect against are in
+[http-transport.md](http-transport.md).
+
+## Restricting the tools
+
+After 0.2.0, the environment variable `EU_REG_MCP_TOOLS` can hold an allow-list:
+comma-separated names of the tools to serve. Without it, all five are served. In
+an MCP client's JSON config:
+
+```json
+"env": { "EU_REG_MCP_TOOLS": "search_micar_register,micar_register_changes" }
+```
+
+The other tools are then missing from `tools/list`, and a call to one returns
+`isError: true` with the text `Unknown tool: <name>`. A list that is empty or
+holds an unknown name stops the server at start with exit status 2 and a message
+that names the known tools, so a typo cannot expose or hide a tool unnoticed.
+
+The list covers tools only. It is not access control over the data: the
+`micar://` [resources](#resources-and-prompts) return register data whichever
+tools are allowed, and the prompts and the command line are unchanged. Whoever
+starts the server sets the variable, so it does not bind that person.
 
 ## Verifiable answers
 

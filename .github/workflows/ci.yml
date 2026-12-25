@@ -36,6 +36,24 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest -q --cov=eu_reg_mcp --cov-report=term-missing --cov-fail-under=95
 
+  mcp-2x:
+    # Reports how the server does on the newest mcp 2.x. The published bound is
+    # mcp<2 and lifting it is an owner decision, so a failure here does not fail
+    # the workflow; keep this job out of the required checks. See
+    # docs/mcp-2x-migration-plan.md.
+    name: mcp 2.x (informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    env:
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: scripts/test_mcp2x.sh
+
   install-smoke:
     name: install smoke (uvx + MCP stdio client)
     runs-on: ubuntu-latest

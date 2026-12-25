@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 
 import pytest
+import uvicorn
+from mcp_client import as_json
 
 from eu_reg_mcp import data, server
 
@@ -68,12 +70,16 @@ def test_cli_summary_and_changes(capsys):
 
 def test_http_transport_is_configured(monkeypatch):
     calls = {}
-    monkeypatch.setattr(
-        server.mcp, "run", lambda transport="stdio": calls.update(t=transport)
-    )
+
+    async def serve(self, sockets=None):
+        config = self.config
+        calls.update(host=config.host, port=config.port)
+        calls["paths"] = [route.path for route in config.app.routes]
+
+    monkeypatch.setattr(uvicorn.Server, "serve", serve)
     server.main(["--transport", "streamable-http", "--port", "8123"])
-    assert calls["t"] == "streamable-http"
-    assert server.mcp.settings.port == 8123
+    # /mcp is the streamable HTTP endpoint; the SSE transport has /sse instead.
+    assert calls == {"host": "127.0.0.1", "port": 8123, "paths": ["/mcp"]}
 
 
 def test_default_serves_stdio(monkeypatch):
@@ -88,12 +94,13 @@ def test_default_serves_stdio(monkeypatch):
 def test_tools_declare_read_only_and_enums():
     import anyio
 
-    tools = {tool.name: tool for tool in anyio.run(server.mcp.list_tools)}
+    tools = {tool.name: as_json(tool) for tool in anyio.run(server.mcp.list_tools)}
     for tool in tools.values():
-        assert tool.annotations is not None and tool.annotations.readOnlyHint is True
-    slug = tools["search_micar_register"].inputSchema["properties"]["register_slug"]
+        assert tool["annotations"]["readOnlyHint"] is True
+    slug = tools["search_micar_register"]["inputSchema"]["properties"]["register_slug"]
     assert "casps" in str(slug)
-    change = tools["micar_register_changes"].inputSchema["properties"]["change_type"]
+    schema = tools["micar_register_changes"]["inputSchema"]
+    change = schema["properties"]["change_type"]
     assert "removed" in str(change)
 
 

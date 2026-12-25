@@ -5,18 +5,17 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+import os
 import re
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import date
 from typing import Any, Literal
 
 import anyio
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
-from mcp.types import CallToolResult, ContentBlock, ToolAnnotations
 from pydantic import BaseModel, ValidationError
 
 from eu_reg_mcp import __version__, data, integrations, models, register, sources
+from eu_reg_mcp._sdk import CallToolResult, ResourceError, Server, read_only
 from eu_reg_mcp.errors import ERROR_CODES, ToolFailure
 from eu_reg_mcp.integrations import REVIEW_NOTICE
 
@@ -24,28 +23,22 @@ REGISTER_TOOLS = frozenset(
     {"search_micar_register", "micar_register_summary", "micar_register_changes"}
 )
 ALL_TOOLS = REGISTER_TOOLS | {"lint_micar_whitepaper", "classify_eu_ai_act_system"}
+# Optional allow-list: comma-separated names of the tools to serve.
+TOOLS_ENV = "EU_REG_MCP_TOOLS"
 # Register errors answer without a snapshot; they say so instead of omitting it.
 NO_SNAPSHOT = {"snapshot_date": None, "data_age_days": None, "stale": None}
 MEMBER_STATE_HINT = "Use a two-letter country code such as DE, FR or GR."
 
 
-class _Server(FastMCP):
-    """FastMCP that returns every tool failure as one structured error shape."""
-
-    async def call_tool(  # type: ignore[override]
-        self, name: str, arguments: dict[str, Any]
-    ) -> Sequence[ContentBlock] | dict[str, Any] | CallToolResult:
-        try:
-            return await super().call_tool(name, arguments)
-        except ToolError as exc:
-            cause = exc.__cause__
-            if isinstance(cause, ToolFailure):
-                return cause.to_result()
-            if isinstance(cause, ValidationError) and cause.title.endswith("Arguments"):
-                return _invalid_arguments(name, cause).to_result()
-            if cause is None or name not in ALL_TOOLS:
-                raise  # unknown tool and the like: protocol-level as before
-            return _unexpected(name, cause).to_result()
+def _tool_error(name: str, cause: BaseException | None) -> CallToolResult | None:
+    """Every tool failure as one structured error shape."""
+    if isinstance(cause, ToolFailure):
+        return cause.to_result()
+    if isinstance(cause, ValidationError) and cause.title.endswith("Arguments"):
+        return _invalid_arguments(name, cause).to_result()
+    if cause is None or name not in ALL_TOOLS:
+        return None  # unknown tool and the like: protocol-level as before
+    return _unexpected(name, cause).to_result()
 
 
 def _unexpected(tool: str, error: BaseException) -> ToolFailure:
@@ -79,21 +72,26 @@ def _invalid_arguments(tool: str, error: ValidationError) -> ToolFailure:
     )
 
 
-mcp = _Server(
-    "eu-reg-mcp",
-    instructions=(
-        "Regulatory grounding tools over public EU sources: the ESMA interim "
-        "MiCAR register (weekly snapshots via the MiCAR Register Observatory), "
-        "plus optional deterministic white paper linting (MiCAR Annex I-III) "
-        "and EU AI Act risk-tier classification. All outputs are factual "
-        "observations or candidate flags pending human legal review — never "
-        "legal advice. Cite the register snapshot date when answering."
-    ),
-)
+def new_server() -> Server:
+    return Server(
+        "eu-reg-mcp",
+        version=__version__,
+        instructions=(
+            "Regulatory grounding tools over public EU sources: the ESMA interim "
+            "MiCAR register (weekly snapshots via the MiCAR Register Observatory), "
+            "plus optional deterministic white paper linting (MiCAR Annex I-III) "
+            "and EU AI Act risk-tier classification. All outputs are factual "
+            "observations or candidate flags pending human legal review — never "
+            "legal advice. Cite the register snapshot date when answering."
+        ),
+        on_tool_error=_tool_error,
+        # Generated parameter titles ("Register Slug") repeat the names; dropping
+        # them keeps tools/list small.
+        compact=models.compact_schema,
+    )
 
 
-# serverInfo.version would otherwise report the SDK's version.
-mcp._mcp_server.version = __version__
+mcp = new_server()
 
 
 RegisterSlug = Literal["all", "other-wp", "emt-wp", "art-wp", "casps", "ncasp"]
@@ -104,16 +102,14 @@ REGISTER_SLUGS: tuple[str, ...] = RegisterSlug.__args__  # type: ignore[attr-def
 CHANGE_TYPES: tuple[str, ...] = ChangeType.__args__  # type: ignore[attr-defined]
 
 # Register tools only read published data; lint/classify are local and pure.
-READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=True)
-LOCAL_READ_ONLY = ToolAnnotations(
-    readOnlyHint=True, idempotentHint=True, openWorldHint=False
-)
+READ_ONLY = read_only(open_world=True)
+LOCAL_READ_ONLY = read_only(open_world=False)
 
 
 def _in_thread[**P, T](fn: Callable[P, T]) -> Callable[P, Awaitable[T]]:
     """An async wrapper that runs `fn` in a worker thread.
 
-    FastMCP calls sync tools and resources inline on the event loop, so one
+    mcp 1.x calls sync tools and resources inline on the event loop, so one
     slow upstream fetch (up to three 30-second attempts) or linter run (up to
     120 seconds) would stall every other request. The wrapper keeps `fn`'s
     name, docstring and signature, so tools/list is unchanged, while the sync
@@ -280,34 +276,62 @@ def classify_eu_ai_act_system(profile_json: str = "") -> models.ClassifyResponse
     )
 
 
-# Registration order is the tools/list order. Each tool runs in a worker
-# thread (see _in_thread); the plain functions above serve the CLI and tests.
-# One call per tool, not a loop: _in_thread's ParamSpec needs a single signature.
-mcp.add_tool(
-    _in_thread(search_micar_register),
-    title="Search the MiCAR register",
-    annotations=READ_ONLY,
-)
-mcp.add_tool(
-    _in_thread(micar_register_summary),
-    title="MiCAR register summary",
-    annotations=READ_ONLY,
-)
-mcp.add_tool(
-    _in_thread(micar_register_changes),
-    title="MiCAR register changes",
-    annotations=READ_ONLY,
-)
-mcp.add_tool(
-    _in_thread(lint_micar_whitepaper),
-    title="Lint a MiCAR white paper",
-    annotations=LOCAL_READ_ONLY,
-)
-mcp.add_tool(
-    _in_thread(classify_eu_ai_act_system),
-    title="Classify an AI system (AI Act)",
-    annotations=LOCAL_READ_ONLY,
-)
+def add_tools(server: Server) -> None:
+    # Registration order is the tools/list order. Each tool runs in a worker
+    # thread (see _in_thread); the plain functions above serve the CLI and tests.
+    # One call per tool, not a loop: _in_thread's ParamSpec needs a single signature.
+    server.add_tool(
+        _in_thread(search_micar_register),
+        title="Search the MiCAR register",
+        annotations=READ_ONLY,
+    )
+    server.add_tool(
+        _in_thread(micar_register_summary),
+        title="MiCAR register summary",
+        annotations=READ_ONLY,
+    )
+    server.add_tool(
+        _in_thread(micar_register_changes),
+        title="MiCAR register changes",
+        annotations=READ_ONLY,
+    )
+    server.add_tool(
+        _in_thread(lint_micar_whitepaper),
+        title="Lint a MiCAR white paper",
+        annotations=LOCAL_READ_ONLY,
+    )
+    server.add_tool(
+        _in_thread(classify_eu_ai_act_system),
+        title="Classify an AI system (AI Act)",
+        annotations=LOCAL_READ_ONLY,
+    )
+
+
+add_tools(mcp)
+
+
+def allowed_tools(value: str | None) -> frozenset[str]:
+    """The tools that `TOOLS_ENV` allows; all of them when it is not set.
+
+    An empty list or an unknown name is an error: a typo must neither expose
+    every tool nor silently hide the one that was meant.
+    """
+    if value is None:
+        return ALL_TOOLS
+    names = frozenset(name.strip() for name in value.split(",")) - {""}
+    known = ", ".join(sorted(ALL_TOOLS))
+    if not names:
+        raise ValueError(f"{TOOLS_ENV} is set but names no tool; known tools: {known}")
+    if unknown := ", ".join(sorted(names - ALL_TOOLS)):
+        raise ValueError(f"{TOOLS_ENV} names unknown tools: {unknown}; known: {known}")
+    return names
+
+
+def restrict_tools(server: Server, allowed: frozenset[str]) -> None:
+    """Remove the other tools: they are not listed, and a call to one gets the
+    SDK's unknown-tool error."""
+    for name in ALL_TOOLS - allowed:
+        server.remove_tool(name)
 
 
 def _json(result: BaseModel | dict[str, Any]) -> str:
@@ -316,10 +340,10 @@ def _json(result: BaseModel | dict[str, Any]) -> str:
     return json.dumps(result, ensure_ascii=False, indent=2)
 
 
-def _resource_error(code: str, message: str) -> ValueError:
+def _resource_error(code: str, message: str) -> ResourceError:
     # Resource reads have no isError result, so errors are JSON-RPC errors;
     # the message carries the code and, like every answer, the notice.
-    return ValueError(f"{code}: {message} Notice: {register.NOTICE}")
+    return ResourceError(f"{code}: {message} Notice: {register.NOTICE}")
 
 
 def _resource_load[T](loader: Callable[[], T]) -> T:
@@ -463,12 +487,6 @@ def review_register_changes(since: str = "") -> str:
     )
 
 
-# Generated parameter titles ("Register Slug") repeat the names; dropping them
-# keeps tools/list small. Tool.parameters is the inputSchema FastMCP lists.
-for _tool in mcp._tool_manager.list_tools():
-    _tool.parameters = models.compact_schema(_tool.parameters)
-
-
 def _print(result: BaseModel | dict[str, Any]) -> None:
     if isinstance(result, BaseModel):
         result = result.model_dump(mode="json")
@@ -519,8 +537,20 @@ def main(argv: list[str] | None = None) -> None:
     changes.add_argument("--entry-id", default="")
     changes.add_argument("--lei", default="", help="Exact LEI (newer records only).")
     changes.add_argument("--offset", type=int, default=0)
+    source = sub.add_parser(
+        "source",
+        help="CELEX and ELI identifiers of an EU act listed by eu-reg://about.",
+    )
+    source.add_argument(
+        "identifier", help="CELEX number, ELI or act number, e.g. 2023/1114."
+    )
     args = parser.parse_args(argv)
 
+    if args.command is None:
+        try:
+            restrict_tools(mcp, allowed_tools(os.environ.get(TOOLS_ENV)))
+        except ValueError as error:
+            parser.error(str(error))
     try:
         _run(args)
     except ToolFailure as failure:
@@ -552,10 +582,17 @@ def _run(args: argparse.Namespace) -> None:
                 args.offset,
             )
         )
+    elif args.command == "source":
+        found = sources.find(args.identifier)
+        if found is None:
+            known = ", ".join(entry["celex"] for entry in sources.LEGAL_SOURCES)
+            raise SystemExit(
+                f"eu-reg-mcp: {args.identifier!r} is not among the identifiers this "
+                f"package lists ({known}); nothing was looked up online."
+            )
+        _print(found)
     elif args.transport == "streamable-http":
-        mcp.settings.host = args.host
-        mcp.settings.port = args.port
-        mcp.run(transport="streamable-http")
+        mcp.serve_http(args.host, args.port)
     else:
         mcp.run()
 

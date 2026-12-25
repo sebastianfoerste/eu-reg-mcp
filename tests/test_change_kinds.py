@@ -8,7 +8,7 @@ from pathlib import Path
 import anyio
 import jsonschema
 import pytest
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp_client import connect
 
 from eu_reg_mcp import data, register, server
 from eu_reg_mcp.register import FIELD_DIFF_NOTE, recent_changes
@@ -32,8 +32,10 @@ def offline_data(monkeypatch):
 
 def call(arguments):
     async def run():
-        async with create_connected_server_and_client_session(server.mcp) as client:
-            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        async with connect(server.mcp) as client:
+            tools = {
+                tool["name"]: tool for tool in (await client.list_tools())["tools"]
+            }
             name = "micar_register_changes"
             return tools[name], await client.call_tool(name, arguments)
 
@@ -48,9 +50,9 @@ def test_fixture_and_tool_cover_every_kind():
 @pytest.mark.parametrize("kind", sorted(KINDS))
 def test_every_kind_can_be_requested(offline_data, kind):
     tool, result = call({"change_type": kind})
-    assert result.isError is False, result.content[0].text
-    jsonschema.validate(result.structuredContent, tool.outputSchema)
-    body = result.structuredContent
+    assert result["isError"] is False, result["content"][0]["text"]
+    jsonschema.validate(result["structuredContent"], tool["outputSchema"])
+    body = result["structuredContent"]
     expected = [record for record in CHANGELOG if record["change"] == kind]
     assert body["total_changes"] == len(expected) > 0
     assert {record["change"] for record in body["changes"]} == {kind}
@@ -194,9 +196,9 @@ def test_record_without_a_snapshot_date(undated):
 
 def test_labels_and_counts_reach_the_client(offline_data):
     tool, result = call({"until": "2026-10-19"})
-    body = result.structuredContent
-    jsonschema.validate(body, tool.outputSchema)
-    assert json.loads(result.content[0].text) == body
+    body = result["structuredContent"]
+    jsonschema.validate(body, tool["outputSchema"])
+    assert json.loads(result["content"][0]["text"]) == body
     assert body["field_diff_note"] == FIELD_DIFF_NOTE
     assert body["counts_by_snapshot"][0]["counts"] == {"changed": 1, "missing": 2}
     flags = [r.get("field_diff_available") for r in body["changes"]]
@@ -204,7 +206,7 @@ def test_labels_and_counts_reach_the_client(offline_data):
     assert list(body)[-1] == "notice"
 
     _, newest = call({"since": "2026-11-09"})
-    assert "field_diff_note" not in newest.structuredContent
-    changed = newest.structuredContent["changes"][1]
+    assert "field_diff_note" not in newest["structuredContent"]
+    changed = newest["structuredContent"]["changes"][1]
     assert changed["field_diff_available"] is True
     assert changed["changed_fields"][0]["field"] == "wp_lastupdate"

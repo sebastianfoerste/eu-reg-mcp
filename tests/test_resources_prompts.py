@@ -6,8 +6,7 @@ from pathlib import Path
 
 import anyio
 import pytest
-from mcp.shared.exceptions import McpError
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp_client import ProtocolError, connect
 
 from eu_reg_mcp import __version__, data, register, server
 
@@ -29,7 +28,7 @@ def offline_data(monkeypatch):
 
 def session(action):
     async def run():
-        async with create_connected_server_and_client_session(server.mcp) as client:
+        async with connect(server.mcp) as client:
             return await action(client)
 
     return anyio.run(run)
@@ -38,7 +37,7 @@ def session(action):
 def read(uri):
     async def action(client):
         result = await client.read_resource(uri)
-        return json.loads(result.contents[0].text)
+        return json.loads(result["contents"][0]["text"])
 
     return session(action)
 
@@ -46,12 +45,12 @@ def read(uri):
 def test_primitives_are_listed():
     async def action(client):
         return (
-            {str(r.uri) for r in (await client.list_resources()).resources},
+            {r["uri"] for r in (await client.list_resources())["resources"]},
             {
-                t.uriTemplate
-                for t in (await client.list_resource_templates()).resourceTemplates
+                t["uriTemplate"]
+                for t in (await client.list_resource_templates())["resourceTemplates"]
             },
-            {p.name for p in (await client.list_prompts()).prompts},
+            {p["name"] for p in (await client.list_prompts())["prompts"]},
         )
 
     resources, templates, prompts = session(action)
@@ -86,7 +85,7 @@ def test_unknown_entry_is_an_error():
     async def action(client):
         try:
             await client.read_resource("micar://entry/does-not-exist")
-        except McpError as error:
+        except ProtocolError as error:
             return error
         return None
 
@@ -103,9 +102,12 @@ def test_about_states_version_hosts_and_codes():
 
 
 def test_server_info_reports_this_package_version():
-    # serverInfo.version in the initialize result comes from these options.
-    options = server.mcp._mcp_server.create_initialization_options()
-    assert options.server_version == __version__
+    async def action(client):
+        return await client.server_info()
+
+    info = session(action)
+    assert info["name"] == "eu-reg-mcp"
+    assert info["version"] == __version__
 
 
 def test_version_is_single_sourced():
@@ -139,7 +141,7 @@ def test_prompts_carry_the_guardrails(name, arguments, must_say):
     async def action(client):
         return await client.get_prompt(name, arguments)
 
-    text = session(action).messages[0].content.text
+    text = session(action)["messages"][0]["content"]["text"]
     assert "snapshot_date" in text
     assert must_say in text
     assert register.NOTICE in text
@@ -157,7 +159,7 @@ def test_resource_errors_carry_code_and_notice(monkeypatch, uri):
     async def action(client):
         try:
             await client.read_resource(uri)
-        except McpError as error:
+        except ProtocolError as error:
             return str(error)
         return ""
 

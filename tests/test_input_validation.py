@@ -7,7 +7,7 @@ from pathlib import Path
 
 import anyio
 import pytest
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp_client import connect
 
 from eu_reg_mcp import __version__, data, register, server
 
@@ -57,16 +57,16 @@ def offline_data(monkeypatch):
 
 def call(name, arguments):
     async def run():
-        async with create_connected_server_and_client_session(server.mcp) as client:
+        async with connect(server.mcp) as client:
             return await client.call_tool(name, arguments)
 
     return anyio.run(run)
 
 
 def assert_invalid_input(result, field):
-    assert result.isError is True
-    assert result.structuredContent is None
-    body = json.loads(result.content[0].text)
+    assert result["isError"] is True
+    assert "structuredContent" not in result
+    body = json.loads(result["content"][0]["text"])
     assert body["code"] == "invalid_input"
     assert field in body["error"]
     assert body["hint"]
@@ -104,23 +104,23 @@ def test_validation_happens_before_any_fetch(monkeypatch):
 @pytest.mark.parametrize("state", ["de", "DE", "", " DE "])
 def test_codes_and_empty_still_answer(state):
     result = call("search_micar_register", {"query": "example", "member_state": state})
-    assert result.isError is False
+    assert result["isError"] is False
     expected = 1 if state.strip() else 3
-    assert result.structuredContent["total_matches"] == expected
+    assert result["structuredContent"]["total_matches"] == expected
     changes = call("micar_register_changes", {"member_state": state})
-    assert changes.isError is False
+    assert changes["isError"] is False
 
 
 @pytest.mark.parametrize("state", ["CY", "cy"])
 def test_country_name_in_data_is_found_by_its_code(state):
     search = call("search_micar_register", {"query": "", "member_state": state})
-    assert search.isError is False
-    assert search.structuredContent["total_matches"] == 1
-    hit = search.structuredContent["results"][0]
+    assert search["isError"] is False
+    assert search["structuredContent"]["total_matches"] == 1
+    hit = search["structuredContent"]["results"][0]
     assert hit["entry_id"] == "c1"
     assert hit["member_state"] == "CYPRUS"  # shown as published
     changes = call("micar_register_changes", {"member_state": state})
-    assert [c["entry_id"] for c in changes.structuredContent["changes"]] == ["c1"]
+    assert [c["entry_id"] for c in changes["structuredContent"]["changes"]] == ["c1"]
 
 
 def test_name_as_filter_value_is_rejected_not_mapped():
@@ -143,10 +143,10 @@ def test_negative_offset_is_invalid_input():
 def test_limit_below_one_is_invalid_input_and_cap_still_applies():
     assert_invalid_input(call("micar_register_changes", {"limit": 0}), "limit")
     assert_invalid_input(call("micar_register_changes", {"limit": -5}), "limit")
-    assert call("micar_register_changes", {"limit": 1}).isError is False
+    assert call("micar_register_changes", {"limit": 1})["isError"] is False
     big = call("micar_register_changes", {"limit": 500})
-    assert big.isError is False
-    assert len(big.structuredContent["changes"]) <= register.MAX_CHANGES
+    assert big["isError"] is False
+    assert len(big["structuredContent"]["changes"]) <= register.MAX_CHANGES
 
 
 def test_pure_filters_compare_codes_on_both_sides():
