@@ -1,6 +1,6 @@
 # mcp 2.x migration plan
 
-- **Status:** Steps 1 to 4 are built (2026-12-25, see [Implementation status](#implementation-status)). The dependency bound and the lockfile have not changed; `pyproject.toml` still requires `mcp>=1.30.0,<2`. Lifting the bound (step 5) is an owner decision ([ADR 0001](adr/0001-typed-output-and-error-model.md), consequences). The sections below describe the code before the adapter, as measured on the commit named here.
+- **Status:** Steps 1 to 5 are built (steps 1 to 4 on 2026-12-25, step 5 on 2026-12-26; see [Implementation status](#implementation-status)). `pyproject.toml` requires `mcp>=1.30.0,<3,!=2.0.*,!=2.1.*` and `uv.lock` pins 2.4.1. Step 6 is open. The [Summary](#summary) and the sections from [Current SDK usage](#current-sdk-usage) on describe the code before the adapter, as measured on the commit named here.
 - **Date:** 2026-12-24
 - **Measured on:** commit `50d1ecd`; mcp 1.30.0 (locked), 2.3.0 and 2.4.1 (newest on PyPI on this date); Python 3.13, and 3.14 with 2.4.1 only.
 
@@ -15,13 +15,45 @@ A prototype adapter module, written outside this repository, ran the server on 1
 
 ## Implementation status
 
-Built on 2026-12-25, steps 1 to 4 together:
+### Step 5 (2026-12-26)
+
+The open decisions were settled as follows:
+
+| Decision | Choice | Reason |
+| --- | --- | --- |
+| Range | both majors, `>=1.30.0,<3` | an environment that needs mcp 1.x for another package can still install the server |
+| Lowest 2.x version | 2.2.0 | OSV lists the same five advisories for 2.0.0, 2.0.1, 2.1.0 and 2.1.1 (GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23); 2.2.0 and 1.30.0 fix them |
+| Lockfile | 2.4.1, the newest | it is what a fresh install gets, so the main test job and `pip-audit` cover that |
+| Text block | as the SDK sends it: compact JSON from 2.4.0 on, indented before | the object is the same, and the answers get shorter |
+| Unknown `entry_id` | `ResourceNotFoundError` (-32602) on 2.x | MCP 2026-07-28 requires it for a missing resource; the message is unchanged. The 2.x SDK sends it to clients on older versions as well, whose specification names -32002 |
+
+An unexpected exception inside a resource now carries `upstream_failed` and the notice on both majors, and its traceback is logged.
+
+| SDK | Python | Suite, in each protocol mode | Coverage | mypy and smoke pairings |
+| --- | --- | --- | --- | --- |
+| 1.30.0 | 3.13, 3.14, 3.15 | 407 passed | 96.20 % | clean, pass |
+| 2.2.0 | 3.13, 3.15 | 407 passed | 95.68 % | clean, pass |
+| 2.3.0, 2.4.0 | 3.13 | 407 passed | 95.68 % | clean, pass |
+| 2.4.1 | 3.13, 3.14, 3.15 | 407 passed | 95.68 % | clean, pass |
+
+Also checked on 2026-12-26:
+
+- **TypeScript clients.** `@modelcontextprotocol/sdk` 1.32.3 and `@modelcontextprotocol/client` 2.6.0, over stdio and HTTP: tool lists, five tool answers, two resources and a prompt are the same with the server on 1.30.0 and on 2.4.1. Only the resource errors differ, as described in [tools.md](tools.md#resources-and-prompts). That section also gives the prompt errors, which were compared separately.
+- **`2026-07-28` over stdio and HTTP**, with the 2.4.1 Python client.
+- **Entry resources.** All 1,762 entry ids of the 2026-12-21 snapshot give the same answers on 1.30.0 and 2.4.1. 2.x decodes percent-escapes in a resource URI and compares its scheme case-sensitively; entry ids are hexadecimal, so neither matters for them.
+- **Telemetry.** 2.x installs `opentelemetry-api` and creates spans, which stay without effect until an OpenTelemetry SDK is configured. On 2.4.1 the server opened no other connection than on 1.30.0. If the environment sets `OTEL_PROPAGATORS` to a propagator that is not installed, such as `b3`, the 2.x SDK fails at import and the server does not start; unset the variable for the server.
+- **Cancellation.** On 1.30.0 a client that cancelled a running tool call or `micar://` read ended the server process, in release 0.2.0 too. `_in_thread` now prevents this. 2.2.0 and 2.4.1 were not affected.
+- **The [online migration guide](https://py.sdk.modelcontextprotocol.io/v2/migration/)**, read for differences not listed below. The points on percent-escapes and telemetry come from it.
+
+### Steps 1 to 4 (2026-12-25)
+
+Built together:
 
 - **Adapter.** `src/eu_reg_mcp/_sdk/` as designed below. One addition: the localhost Host and Origin list (`_localhost.py`) is passed explicitly on 1.x as well, where it equals the SDK's default.
 - **1.x is unchanged.** Before and after the change, the raw stdio lines and HTTP answers (status, headers, body) to 130 requests were byte-identical on 1.30.0: lists, tool answers and errors, resources, prompts, and Host and Origin headers with `--host 127.0.0.1` and `0.0.0.0`.
 - **Tests.** The 421 and 403 answers are tested for five `--host` values, on 2.x also for a `2026-07-28` request. With the explicit list taken out, those tests fail on both majors. The compacted schemas and the 9,874 bytes of `tools/list` are tested too.
-- **mypy.** The setting this plan had not tested is `always_false = ["MCP_V2"]` with an `exclude` in `pyproject.toml`; the 2.x run uses `--always-true MCP_V2`.
-- **Runner.** `scripts/test_mcp2x.sh`, and the CI job "mcp 2.x (informational)", which installs the newest 2.x and does not fail the workflow.
+- **mypy.** The setting this plan had not tested was `always_false = ["MCP_V2"]` with an `exclude` in `pyproject.toml`; the 2.x run used `--always-true MCP_V2`. Step 5 swapped the two, because the lockfile now pins 2.x.
+- **Runner.** `scripts/test_mcp2x.sh`, and the CI job "mcp 2.x (informational)", which installed the newest 2.x and did not fail the workflow. Step 5 turned them into `scripts/test_mcp.sh` and the CI jobs "mcp 1.30.0", "mcp 2.2.0" and "mcp newest", which do.
 
 | SDK | Python | Suite | Coverage | mypy |
 | --- | --- | --- | --- | --- |
@@ -31,7 +63,7 @@ Built on 2026-12-25, steps 1 to 4 together:
 
 The two protocol modes of the in-memory client are the `initialize` handshake and `2026-07-28`.
 
-What must hold before step 5, on 2026-12-25:
+What had to hold before step 5, on 2026-12-25. The open condition was met with step 5:
 
 | Condition | State |
 | --- | --- |
@@ -121,7 +153,7 @@ With `--transport streamable-http --host 0.0.0.0`, an `initialize` request retur
 
 - **Protocol version.** 1.30.0 supports up to `2025-11-25`. 2.4.1 also supports `2026-07-28`, which its in-process client chose by default; in `legacy` mode it negotiated `2025-11-25`.
 - **Resource error codes.** The JSON-RPC code was 0 on 1.30.0. On 2.4.1 it is -32603 for `ResourceError` and -32602 for an unknown URI or `ResourceNotFoundError`.
-- **Text block.** Successful answers are compact JSON on 2.x and indented on 1.x (739 instead of 890 characters for the fixture summary). The object is the same. Answer sizes in [tools.md](tools.md) would have to be measured again.
+- **Text block.** Successful answers are compact JSON on 2.4.1 and indented on 1.x (739 instead of 890 characters for the fixture summary). The object is the same. Answer sizes in [tools.md](tools.md) would have to be measured again.
 - **Threads.** 2.x runs sync tools, resources and prompts in worker threads itself. `_in_thread` is still needed on 1.x and does no harm on 2.x.
 - **Dependencies.** 2.4.1 replaces `httpx`, `httpcore`, `httpx-sse` and `pydantic-settings` with `httpx2` and `httpcore2`, and adds `mcp-types`, `opentelemetry-api` and `truststore`.
 
@@ -197,6 +229,8 @@ Before step 5, all of these must hold on both majors:
 
 ## Open decisions
 
+Settled with [step 5](#step-5-2026-12-26); the text is as written before.
+
 - **Range.** Support both majors for a time (`>=1.30.0,<3`), or go straight to `>=2,<3`. With both allowed, a fresh `uvx eu-reg-mcp` gets 2.x at once, because it ignores `uv.lock`.
 - **Lowest 2.x version.** Only 2.3.0 and 2.4.1 were tested.
 - **Text block.** Accept compact JSON on 2.x, or keep the indented form.
@@ -204,13 +238,12 @@ Before step 5, all of these must hold on both majors:
 
 ## Not checked
 
-- Real MCP clients (Claude Desktop, Claude Code and others) against a 2.x server.
-- `2026-07-28` over stdio or HTTP; it was used only in-process.
-- The online migration guide, which the error message links to. The findings come from the installed SDK source and from the runs above.
+- Client applications (Claude Desktop, Claude Code and others) against a server on 2.x. The client libraries they can be built on were tested, see [step 5](#step-5-2026-12-26).
+- Windows and macOS.
 
 ## Reproducing the import failure
 
-Run this in the repository. The environment is created outside it, and `PYTHONPATH` avoids installing the package, whose bound would reject 2.x:
+Run this on commit `50d1ecd`. The environment is created outside the repository, and `PYTHONPATH` avoids installing the package, whose bound rejected 2.x:
 
 ```bash
 env_dir=$(mktemp -d)

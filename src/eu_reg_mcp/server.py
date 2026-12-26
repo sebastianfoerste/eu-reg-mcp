@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+import logging
 import os
 import re
 from collections.abc import Awaitable, Callable, Sequence
@@ -15,9 +16,17 @@ import anyio
 from pydantic import BaseModel, ValidationError
 
 from eu_reg_mcp import __version__, data, integrations, models, register, sources
-from eu_reg_mcp._sdk import CallToolResult, ResourceError, Server, read_only
-from eu_reg_mcp.errors import ERROR_CODES, ToolFailure
+from eu_reg_mcp._sdk import (
+    CallToolResult,
+    ResourceError,
+    ResourceNotFound,
+    Server,
+    read_only,
+)
+from eu_reg_mcp.errors import ERROR_CODES, ErrorCode, ToolFailure
 from eu_reg_mcp.integrations import REVIEW_NOTICE
+
+log = logging.getLogger(__name__)
 
 REGISTER_TOOLS = frozenset(
     {"search_micar_register", "micar_register_summary", "micar_register_changes"}
@@ -41,9 +50,13 @@ def _tool_error(name: str, cause: BaseException | None) -> CallToolResult | None
     return _unexpected(name, cause).to_result()
 
 
+def _unexpected_message(error: BaseException) -> str:
+    return f"Unexpected {type(error).__name__}: {error}"[:2000]
+
+
 def _unexpected(tool: str, error: BaseException) -> ToolFailure:
     """Any other failure still answers in the one error shape, with its notice."""
-    message = f"Unexpected {type(error).__name__}: {error}"[:2000]
+    message = _unexpected_message(error)
     if tool in REGISTER_TOOLS:
         return ToolFailure(
             "upstream_failed", message, notice=register.NOTICE, extra=NO_SNAPSHOT
@@ -111,9 +124,9 @@ def _in_thread[**P, T](fn: Callable[P, T]) -> Callable[P, Awaitable[T]]:
 
     mcp 1.x calls sync tools and resources inline on the event loop, so one
     slow upstream fetch (up to three 30-second attempts) or linter run (up to
-    120 seconds) would stall every other request. The wrapper keeps `fn`'s
-    name, docstring and signature, so tools/list is unchanged, while the sync
-    function stays available to the CLI and to tests.
+    120 seconds) would stall every other request; 2.x uses worker threads itself.
+    The wrapper keeps `fn`'s name, docstring and signature, so tools/list is
+    unchanged, while the sync function stays available to the CLI and to tests.
     """
 
     @functools.wraps(fn)
@@ -347,10 +360,34 @@ def _json(result: BaseModel | dict[str, Any]) -> str:
     return json.dumps(result, ensure_ascii=False, indent=2)
 
 
-def _resource_error(code: str, message: str) -> ResourceError:
+def _resource_error(
+    code: ErrorCode, message: str, kind: type[ResourceError] = ResourceError
+) -> ResourceError:
     # Resource reads have no isError result, so errors are JSON-RPC errors;
     # the message carries the code and, like every answer, the notice.
-    return ResourceError(f"{code}: {message} Notice: {register.NOTICE}")
+    return kind(f"{code}: {message} Notice: {register.NOTICE}")
+
+
+def _coded[**P, T](fn: Callable[P, T]) -> Callable[P, T]:
+    """`fn` for a resource, with a code and the notice on unexpected failures too.
+
+    Without it, mcp 1.x sends the bare text of the exception and 2.x only the URI.
+    """
+
+    @functools.wraps(fn)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        try:
+            return fn(*args, **kwargs)
+        except ResourceError:
+            raise
+        except Exception as error:
+            # mcp 2.x logs a ResourceError without its traceback.
+            log.exception("Unexpected failure in %s", fn.__name__)
+            raise _resource_error(
+                "upstream_failed", _unexpected_message(error)
+            ) from error
+
+    return wrapper
 
 
 def _resource_load[T](loader: Callable[[], T]) -> T:
@@ -369,6 +406,7 @@ def _resource_load[T](loader: Callable[[], T]) -> T:
     ),
     mime_type="application/json",
 )
+@_coded
 def about() -> str:
     return _json(
         {
@@ -399,6 +437,7 @@ def about() -> str:
     mime_type="application/json",
 )
 @_in_thread
+@_coded
 def summary_resource() -> str:
     return _json(_summary_answer())
 
@@ -410,6 +449,7 @@ def summary_resource() -> str:
     mime_type="application/json",
 )
 @_in_thread
+@_coded
 def changes_resource() -> str:
     result = register.recent_changes(
         _resource_load(data.load_changelog),
@@ -429,6 +469,7 @@ def changes_resource() -> str:
     mime_type="application/json",
 )
 @_in_thread
+@_coded
 def entry_resource(entry_id: str) -> str:
     found = register.get_entry(_resource_load(data.load_snapshot), entry_id)
     if found is None:
@@ -436,6 +477,7 @@ def entry_resource(entry_id: str) -> str:
             "invalid_input",
             f"entry_id {entry_id!r} is not in the latest snapshot; it may have "
             "been removed (see micar_register_changes) or never existed.",
+            ResourceNotFound,
         )
     return _json(_with_warnings(found, SNAPSHOT_ONLY))
 

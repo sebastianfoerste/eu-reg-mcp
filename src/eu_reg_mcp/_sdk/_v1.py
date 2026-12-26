@@ -11,7 +11,10 @@ from mcp.types import CallToolResult, ContentBlock, TextContent, Tool, ToolAnnot
 
 from eu_reg_mcp._sdk._localhost import localhost_only
 
-__all__ = ["ResourceError", "Server", "error_result", "read_only"]
+__all__ = ["ResourceError", "ResourceNotFound", "Server", "error_result", "read_only"]
+
+# 1.x has no error of its own for this; every resource error has JSON-RPC code 0.
+ResourceNotFound = ResourceError
 
 
 class Server(FastMCP):

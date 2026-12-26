@@ -13,7 +13,7 @@ They are the same for every `--host` value, `0.0.0.0` included:
 | `Host` is not `127.0.0.1`, `localhost` or `[::1]` with a port, such as `localhost:8000` | 421 |
 | `Origin` is present and is not `http://` followed by one of those three names and a port | 403 |
 | `POST` whose `Content-Type` is not `application/json` | 400 |
-| Body larger than 4 MiB (the default of mcp 1.30.0) | 413 |
+| Body larger than 4 MiB (the default of mcp 1.30.0 and 2.4.1) | 413 |
 
 A request without an `Origin` header passes the second check.
 

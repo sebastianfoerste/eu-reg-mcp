@@ -5,7 +5,7 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # The server is built on the 1.x SDK; mcp 2.x removed mcp.server.fastmcp.
+      # src/eu_reg_mcp/_sdk/ has adapters for mcp 1.x and 2.x; a new major needs one.
       - dependency-name: mcp
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions

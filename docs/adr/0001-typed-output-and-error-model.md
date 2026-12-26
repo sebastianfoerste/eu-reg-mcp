@@ -5,7 +5,7 @@
 
 ## Context
 
-With mcp 1.28.1 (locked when this ADR was written; `uv.lock` has pinned 1.30.0 since 2026-10-23) each `dict[str, Any]` tool already advertised a permissive `outputSchema` (`{"type": "object", "additionalProperties": true}`), so clients could not validate fields. Failures came in four shapes: plain-text `isError` from exceptions, Pydantic validation text, and ordinary results carrying `{"available": false, "hint"}` or `{"error": "…"}`. Lex derives MCP output from Pydantic response models; cyanheads eur-lex-mcp-server returns typed error codes; Légifrance returns errors as ordinary text (see `docs/research/design-teardown.md`).
+With mcp 1.28.1 (locked when this ADR was written; `uv.lock` pinned 1.30.0 from 2026-10-23 and pins 2.4.1 since 2026-12-26) each `dict[str, Any]` tool already advertised a permissive `outputSchema` (`{"type": "object", "additionalProperties": true}`), so clients could not validate fields. Failures came in four shapes: plain-text `isError` from exceptions, Pydantic validation text, and ordinary results carrying `{"available": false, "hint"}` or `{"error": "…"}`. Lex derives MCP output from Pydantic response models; cyanheads eur-lex-mcp-server returns typed error codes; Légifrance returns errors as ordinary text (see `docs/research/design-teardown.md`).
 
 ## Decision
 
@@ -21,3 +21,4 @@ With mcp 1.28.1 (locked when this ADR was written; `uv.lock` has pinned 1.30.0 s
 - A missing extra or invalid JSON now sets `isError: true`; release notes must say so.
 - The override relies on FastMCP wrapping tool exceptions in `ToolError` with `__cause__`, and the schema compaction sets `Tool.parameters` after registration (`mcp._tool_manager`). Both are 1.x internals; the 2.x port (owner decision) must revisit them.
 - Update (2026-12-25): both now sit behind the adapter in `src/eu_reg_mcp/_sdk/`. It passes the `__cause__` of a `ToolError` to `server.py`, on mcp 1.x and 2.x, and compacts the schemas in an override of the public `list_tools()` instead of through `mcp._tool_manager`. `tools/list` is unchanged. See the [migration plan](../mcp-2x-migration-plan.md).
+- Update (2026-12-26): the server runs on mcp 1.x from 1.30.0 and on 2.x from 2.2.0. From 2.4 on the text block is compact JSON (same object). On 2.x, resource errors have the JSON-RPC codes -32602 (unknown `entry_id` or URI) and -32603 instead of 0. An unexpected failure inside a resource now carries `upstream_failed` and the notice on both.

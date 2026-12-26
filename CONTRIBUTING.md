@@ -15,4 +15,4 @@ Python 3.13+. Tests run offline against `tests/fixtures/`; `scripts/live_check.p
 
 - Register answers must stay factual and traceable to the ESMA data (entry id, source file, snapshot date). No legal assessment of any entity.
 - Changes to wording that describes legal effect (notices, hints, docs) are reviewed by the maintainer, a lawyer, before merging.
-- Keep `mcp` below 2 until the owner lifts the bound ([docs/mcp-2x-migration-plan.md](docs/mcp-2x-migration-plan.md)). Only `src/eu_reg_mcp/_sdk/` may import `mcp`.
+- The server runs on mcp 1.x and 2.x. Only `src/eu_reg_mcp/_sdk/` may import `mcp`; after a change there, also run `make test-mcp MCP=1.30.0` ([docs/development.md](docs/development.md#mcp-sdk-versions)).

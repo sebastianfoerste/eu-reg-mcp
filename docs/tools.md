@@ -167,7 +167,7 @@ negative `--offset` or `--limit 0` print the `invalid_input` JSON (with its
 To serve MCP over HTTP instead of stdio (for clients that connect by URL), run
 `uvx eu-reg-mcp --transport streamable-http --host 127.0.0.1 --port 8000`; the
 endpoint is `http://127.0.0.1:8000/mcp`. It has no authentication, so keep it on
-localhost or behind your own access control. With recent mcp releases, only
+localhost or behind your own access control. Only
 requests whose Host header is `localhost`, `127.0.0.1` or `[::1]` with a port
 (such as `localhost:8000`) are answered, whatever address `--host` binds to: a
 reverse proxy must send such a Host header, otherwise the server returns
@@ -227,7 +227,7 @@ answers also carry `warnings`: empty normally; one line per data file served
 from the last good cached copy after a failed refresh, then, when the snapshot
 is stale or undated, one line saying so (see [Verifiable answers](#verifiable-answers)).
 
-Lint and classify answers are not truncated, so their size depends on the input. Measured on 2026-12-21 through an in-memory MCP client session with the versions `uv.lock` pins (mcp 1.30.0, eu-ai-act-classifier 0.4.0, micar-whitepaper-linter 1.4.0), the JSON text block of a classify answer was 26,528 bytes for an empty `profile_json`, 18,426 bytes for `example_profile` (a deployer, Annex III point 5(b)) and 43,250 bytes for a provider profile under Annex III point 4(a), which lists the provider obligations, and a lint answer for the three-field synthetic draft in `scripts/smoke_list_tools.py` was 19,823 bytes. A successful result carries the same object again as `structuredContent`, so the whole result is about twice that: 82,621 bytes as JSON for the provider answer. A rejected profile with 26 failing fields gave a 4,604-byte error, with `validation_errors` capped as described under [Parameters](#parameters).
+Lint and classify answers are not truncated, so their size depends on the input. Measured on 2026-12-26 through an in-memory MCP client session with the versions `uv.lock` pins (mcp 2.4.1, eu-ai-act-classifier 0.4.0, micar-whitepaper-linter 1.4.0), the JSON text block of a classify answer was 18,368 bytes for an empty `profile_json`, 15,840 bytes for `example_profile` (a deployer, Annex III point 5(b)) and 36,321 bytes for a provider profile under Annex III point 4(a), which lists the provider obligations, and a lint answer for the three-field synthetic draft in `scripts/smoke_list_tools.py` was 14,484 bytes. A successful result carries the same object again as `structuredContent`, so the whole result is about twice that: 74,962 bytes as JSON for the provider answer. Before mcp 2.4 the text block holds the same object indented, which makes it larger: 26,528, 18,426, 43,250 and 19,823 bytes with mcp 1.30.0, and 82,621 bytes for the whole provider result. A rejected profile with 26 failing fields gave a 4,604-byte error, with `validation_errors` capped as described under [Parameters](#parameters).
 
 A failed call returns `isError: true` with this object as JSON in its text
 block. It carries no `structuredContent`: the MCP spec requires
@@ -249,7 +249,7 @@ typescript-sdk 1.x, read 2026-10-21). Clients should parse the text block:
 | `data_unavailable` | Register data could not be fetched and no cached copy exists |
 | `extra_missing` | The `lint` or `classify` extra is not installed; `hint` says how to add it, `available` is `false` |
 | `invalid_input` | Arguments failed validation (an unknown `register_slug`, a `member_state` that is not two letters, a negative `offset`, a `limit` below 1, a bad date), the JSON did not parse or is not an object, or the SystemProfile is invalid (`validation_errors` lists the failing fields) |
-| `upstream_failed` | The linter failed or printed something other than JSON (`raw_output` holds the first 5,000 characters), or any other unexpected failure inside a tool (the message names the exception) |
+| `upstream_failed` | The linter failed or printed something other than JSON (`raw_output` holds the first 5,000 characters), or any other unexpected failure inside a tool or resource (the message names the exception) |
 | `timeout` | The linter did not finish within 120 seconds |
 
 Errors from the three register tools also carry `snapshot_date`, `data_age_days` and `stale` as `null`: there was no snapshot behind the answer. `hint` is present when there is a concrete next step. The CLI prints the same
@@ -271,10 +271,25 @@ a code, and a missing extra or invalid JSON returned an ordinary result with
 
 Resources are read-only views of the same data the tools return; every
 register resource carries the snapshot date and the `notice`. A resource read
-has no `isError` result, so its errors are JSON-RPC errors (code 0 in mcp
-1.x). The SDK prefixes the message, so the error code appears inside it rather
-than at the start, and the register `notice` follows:
-`Error reading resource micar://summary: data_unavailable: could not load … Notice: …`.
-For the entry template the prefix is `Error creating resource from template: `,
-repeated twice by the SDK; an unknown `entry_id` gives `invalid_input`. `serverInfo.version` in the MCP handshake now reports
+has no `isError` result, so its errors are JSON-RPC errors. The message starts
+with the error code from the table above and ends with the register `notice`:
+`data_unavailable: could not load … Notice: …`. An unknown `entry_id` gives
+`invalid_input`. The JSON-RPC code depends on the mcp version the server runs on:
+
+| Failure | mcp 2.x | mcp 1.x |
+| --- | --- | --- |
+| Unknown `entry_id`, or a URI that is no resource (the SDK's own message, without code or notice) | -32602 | 0 |
+| Any other | -32603 | 0 |
+
+On 1.x the SDK also puts a prefix before the message: `Error reading resource <uri>: `,
+or, for the entry template, `Error creating resource from template: ` twice.
+
+Prompt errors come from the SDK alone and carry neither an error code of this
+server nor the notice. For an unknown prompt or a missing argument, mcp 2.4 sends
+-32602 and mcp 1.x sends 0, both with a message that names the problem; for an
+argument the prompt does not have, 2.4 sends -32603 with only `Internal server error`.
+2.2 and 2.3 send 0, or -32603 with only `Internal server error` to clients on MCP
+2026-07-28.
+
+`serverInfo.version` in the MCP handshake now reports
 this package's version (it reported the MCP SDK's before).

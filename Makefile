@@ -1,4 +1,4 @@
-.PHONY: install test test-mcp2x lint smoke run
+.PHONY: install test test-mcp lint smoke run
 
 install:
 	uv sync --extra lint --extra classify
@@ -6,8 +6,9 @@ install:
 test:
 	uv run pytest -q
 
-test-mcp2x:
-	scripts/test_mcp2x.sh
+# Another SDK version than the locked one: make test-mcp MCP=1.30.0
+test-mcp:
+	scripts/test_mcp.sh $(MCP)
 
 lint:
 	uv run ruff check .
@@ -15,7 +16,7 @@ lint:
 	uv run mypy
 
 smoke:
-	uv run --isolated --no-project --with 'mcp>=1.30,<2' python scripts/smoke_list_tools.py -- \
+	uv run --isolated --no-project --with 'mcp>=2.2,<3' python scripts/smoke_list_tools.py -- \
 		uvx --python 3.13 --refresh --from '.[lint,classify]' eu-reg-mcp
 
 run:

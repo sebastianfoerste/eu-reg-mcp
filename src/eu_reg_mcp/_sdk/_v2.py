@@ -1,5 +1,4 @@
-"""The adapter on mcp 2.x (MCPServer). Not used by a normal install: the
-published bound is mcp<2."""
+"""The adapter on mcp 2.x (MCPServer)."""
 
 from __future__ import annotations
 
@@ -8,6 +7,9 @@ from typing import Any
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
+from mcp.server.mcpserver.exceptions import (
+    ResourceNotFoundError as ResourceNotFound,
+)
 from mcp.types import (
     CallToolResult,
     InputRequiredResult,
@@ -18,7 +20,7 @@ from mcp.types import (
 
 from eu_reg_mcp._sdk._localhost import localhost_only
 
-__all__ = ["ResourceError", "Server", "error_result", "read_only"]
+__all__ = ["ResourceError", "ResourceNotFound", "Server", "error_result", "read_only"]
 
 
 class Server(MCPServer[Any]):

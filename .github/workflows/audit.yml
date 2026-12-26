@@ -38,4 +38,11 @@ jobs:
       # Python.
       - run: uv export --frozen --all-extras --no-emit-project > audit-requirements.txt
       - run: uvx --python 3.13 pip-audit@2.10.1 --disable-pip --require-hashes -r audit-requirements.txt
+      # The lock pins the newest mcp. If this step reports the lowest supported
+      # 1.x or 2.x, raise that limit in pyproject.toml, ci.yml and here.
+      - run: |
+          for version in 1.30.0 2.2.0; do
+            echo "mcp==$version" > mcp-lowest.txt
+            uvx --python 3.13 pip-audit@2.10.1 --disable-pip --no-deps -r mcp-lowest.txt
+          done
       - run: uvx zizmor@1.31.1 --offline .github/workflows/
