@@ -8,7 +8,8 @@ import anyio
 import pytest
 from mcp_client import ProtocolError, connect
 
-from eu_reg_mcp import __version__, data, register, server
+from eu_reg_mcp import __version__, data, integrations, register, server
+from eu_reg_mcp._sdk import MCP_V2
 
 ROOT = Path(__file__).parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -81,16 +82,22 @@ def test_changes_resource_explains_missing_records():
     assert "'missing' record is provisional" in read("micar://changes")["notice"]
 
 
-def test_unknown_entry_is_an_error():
+def read_error(uri):
     async def action(client):
-        try:
-            await client.read_resource("micar://entry/does-not-exist")
-        except ProtocolError as error:
-            return error
-        return None
+        with pytest.raises(ProtocolError) as caught:
+            await client.read_resource(uri)
+        return caught.value.error
 
-    error = session(action)
-    assert error is not None and "not in the latest snapshot" in str(error)
+    return session(action)
+
+
+def test_unknown_entry_is_an_error():
+    error = read_error("micar://entry/does-not-exist")
+    assert "invalid_input: entry_id 'does-not-exist'" in error.message
+    assert "not in the latest snapshot" in error.message
+    assert register.NOTICE in error.message
+    # "Invalid params", as for an unknown URI; 1.x has one code for all of them.
+    assert error.code == (-32602 if MCP_V2 else 0)
 
 
 def test_about_states_version_hosts_and_codes():
@@ -155,14 +162,25 @@ def test_resource_errors_carry_code_and_notice(monkeypatch, uri):
         raise data.DataError("could not load")
 
     monkeypatch.setattr(data, "load_snapshot", unavailable)
+    error = read_error(uri)
+    assert "data_unavailable: could not load" in error.message
+    assert register.NOTICE in error.message
+    assert error.code == (-32603 if MCP_V2 else 0)
 
-    async def action(client):
-        try:
-            await client.read_resource(uri)
-        except ProtocolError as error:
-            return str(error)
-        return ""
 
-    message = session(action)
-    assert "data_unavailable: could not load" in message
-    assert register.NOTICE in message
+@pytest.mark.parametrize(
+    "uri",
+    ["eu-reg://about", "micar://summary", "micar://changes", "micar://entry/a1"],
+)
+def test_unexpected_resource_failures_carry_code_and_notice(monkeypatch, caplog, uri):
+    def crash():
+        raise RuntimeError("injected")
+
+    monkeypatch.setattr(data, "load_snapshot", crash)
+    monkeypatch.setattr(integrations, "linter_available", crash)
+    error = read_error(uri)
+    assert "upstream_failed: Unexpected RuntimeError: injected" in error.message
+    assert register.NOTICE in error.message
+    assert error.code == (-32603 if MCP_V2 else 0)
+    logged = [r for r in caplog.records if r.name == "eu_reg_mcp.server"]
+    assert len(logged) == 1 and logged[0].exc_info

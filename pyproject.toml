@@ -21,7 +21,10 @@ classifiers = [
     "Topic :: Office/Business :: Financial",
     "Topic :: Software Development :: Libraries",
 ]
-dependencies = ["mcp>=1.30.0,<2"]
+# 1.30.0 and 2.2.0 fix the same five advisories; 2.0 and 2.1 have them all
+# (GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99,
+# GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23).
+dependencies = ["mcp>=1.30.0,<3,!=2.0.*,!=2.1.*"]
 
 [project.optional-dependencies]
 lint = [
@@ -91,7 +94,7 @@ select = ["E", "F", "I", "UP", "B"]
 python_version = "3.13"
 files = ["src"]
 ignore_missing_imports = true
-# Each run checks one SDK adapter: this one mcp 1.x, scripts/test_mcp2x.sh
-# mcp 2.x (with --always-true MCP_V2 and _v1.py left out instead).
-always_false = ["MCP_V2"]
-exclude = ['_sdk/_v2\.py$']
+# Each run checks one SDK adapter: this one mcp 2.x, which uv.lock pins,
+# scripts/test_mcp.sh the one for the version it tests.
+always_true = ["MCP_V2"]
+exclude = ['_sdk/_v1\.py$']

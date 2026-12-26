@@ -36,15 +36,17 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest -q --cov=eu_reg_mcp --cov-report=term-missing --cov-fail-under=95
 
-  mcp-2x:
-    # Reports how the server does on the newest mcp 2.x. The published bound is
-    # mcp<2 and lifting it is an owner decision, so a failure here does not fail
-    # the workflow; keep this job out of the required checks. See
-    # docs/mcp-2x-migration-plan.md.
-    name: mcp 2.x (informational)
+  mcp:
+    # The `test` job runs on the mcp version that uv.lock pins. This one runs on
+    # the lowest supported 1.x and 2.x and on the newest version that
+    # pyproject.toml allows, which a fresh install gets.
+    name: mcp ${{ matrix.mcp || 'newest' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        mcp: ["1.30.0", "2.2.0", ""]
     env:
       UV_PYTHON: "3.13"
     steps:
@@ -52,7 +54,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: scripts/test_mcp2x.sh
+      - run: scripts/test_mcp.sh ${{ matrix.mcp }}
 
   install-smoke:
     name: install smoke (uvx + MCP stdio client)
@@ -69,6 +71,6 @@ jobs:
       # fetch of the observatory's weekly snapshot). The weekly live-data
       # workflow runs the same check against the release on PyPI.
       - run: >-
-          uv run --isolated --no-project --with 'mcp>=1.30,<2'
+          uv run --isolated --no-project --with 'mcp>=2.2,<3'
           python scripts/smoke_list_tools.py --check-register --
           uvx --python 3.13 --refresh --from '.[lint,classify]' eu-reg-mcp
