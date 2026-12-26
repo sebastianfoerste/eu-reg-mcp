@@ -2,6 +2,8 @@
 
 import inspect
 import json
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -129,3 +131,66 @@ def test_lock_does_not_hide_fetch_errors(isolated, monkeypatch):
     with pytest.raises(data.DataError):
         data.load_snapshot()
     assert not data._lock_for(data.SNAPSHOT_FILE).locked()
+
+
+@pytest.mark.parametrize(
+    "method, params",
+    [
+        ("tools/call", {"name": "micar_register_summary", "arguments": {}}),
+        ("resources/read", {"uri": "micar://summary"}),
+        ("resources/read", {"uri": "micar://entry/a1"}),
+    ],
+)
+def test_server_survives_a_cancelled_request(method, params):
+    slow_server = (
+        "import time\n"
+        "from eu_reg_mcp import data, server\n"
+        "def slow():\n"
+        "    time.sleep(0.6)\n"
+        "    raise data.DataError('offline')\n"
+        "data.load_snapshot = slow\n"
+        "server.main([])\n"
+    )
+    process = subprocess.Popen(
+        [sys.executable, "-c", slow_server],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    watchdog = threading.Timer(30, process.kill)
+    watchdog.start()
+
+    def send(**message):
+        process.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+        process.stdin.flush()
+
+    try:
+        client = {"name": "test", "version": "0"}
+        send(
+            id=1,
+            method="initialize",
+            params={
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": client,
+            },
+        )
+        assert json.loads(process.stdout.readline())["id"] == 1
+        send(method="notifications/initialized")
+        send(id=2, method=method, params=params)
+        REAL_SLEEP(0.2)  # the read is now sleeping in its thread
+        send(method="notifications/cancelled", params={"requestId": 2})
+        REAL_SLEEP(0.8)  # and has now ended
+        send(id=3, method="ping")
+        answers = []
+        for line in process.stdout:
+            answers.append(json.loads(line))
+            if answers[-1]["id"] == 3:
+                break
+        assert answers and answers[-1] == {"jsonrpc": "2.0", "id": 3, "result": {}}
+        assert process.poll() is None
+    finally:
+        watchdog.cancel()
+        process.kill()
+        process.communicate()

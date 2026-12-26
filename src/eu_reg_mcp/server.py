@@ -118,7 +118,14 @@ def _in_thread[**P, T](fn: Callable[P, T]) -> Callable[P, Awaitable[T]]:
 
     @functools.wraps(fn)
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
-        return await anyio.to_thread.run_sync(functools.partial(fn, *args, **kwargs))
+        try:
+            return await anyio.to_thread.run_sync(
+                functools.partial(fn, *args, **kwargs)
+            )
+        finally:
+            # The thread runs to its end even if the client cancels the request.
+            # mcp 1.x has answered by then, and a second answer stops the server.
+            await anyio.lowlevel.checkpoint_if_cancelled()
 
     return wrapper
 
