@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any
 
+import anyio
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ResourceError, ToolError
 from mcp.types import CallToolResult, ContentBlock, TextContent, Tool, ToolAnnotations
@@ -40,6 +41,25 @@ class Server(FastMCP):
         self._compact = compact
         # FastMCP takes no version; serverInfo would report the SDK's instead.
         self._mcp_server.version = version
+        self._survive_cancelled_answers()
+
+    def _survive_cancelled_answers(self) -> None:  # pragma: no cover (1.x only)
+        """Keep the server running if a cancel arrives while an answer is sent.
+
+        mcp 1.30.0, the newest 1.x, catches the cancellation only while the
+        request is handled. While the answer waits to be written, it leaves the
+        request and stops the whole server. 2.x does not do this.
+        """
+        handle_request = self._mcp_server._handle_request
+
+        async def handle(message: Any, *args: Any) -> None:
+            try:
+                await handle_request(message, *args)
+            except anyio.get_cancelled_exc_class():
+                if not message.cancelled:
+                    raise  # the transport closed: the SDK ends its own tasks
+
+        self._mcp_server._handle_request = handle  # type: ignore[assignment]
 
     async def call_tool(  # type: ignore[override]
         self, name: str, arguments: dict[str, Any]

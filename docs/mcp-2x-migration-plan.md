@@ -42,7 +42,7 @@ Also checked on 2026-12-26:
 - **`2026-07-28` over stdio and HTTP**, with the 2.4.1 Python client.
 - **Entry resources.** All 1,762 entry ids of the 2026-12-21 snapshot give the same answers on 1.30.0 and 2.4.1. 2.x decodes percent-escapes in a resource URI and compares its scheme case-sensitively; entry ids are hexadecimal, so neither matters for them.
 - **Telemetry.** 2.x installs `opentelemetry-api` and creates spans, which stay without effect until an OpenTelemetry SDK is configured. On 2.4.1 the server opened no other connection than on 1.30.0. If the environment sets `OTEL_PROPAGATORS` to a propagator that is not installed, such as `b3`, the 2.x SDK fails at import and the server does not start; unset the variable for the server.
-- **Cancellation.** On 1.30.0 a client that cancelled a running tool call or `micar://` read ended the server process, in release 0.2.0 too. `_in_thread` now prevents this. 2.2.0 and 2.4.1 were not affected.
+- **Cancellation.** On 1.30.0 a client that cancelled a running tool call or `micar://` read ended the server process, in release 0.2.0 too. `_in_thread` now prevents this. A cancel that arrived while an answer was waiting to be sent did the same; the 1.x adapter now catches it (`_survive_cancelled_answers`, added after step 5). With three calls at a time, all cancelled within 40 ms, the server on 1.30.0 then survived 476 rounds over stdio and 332 over HTTP. 2.2.0 and 2.4.1 were not affected.
 - **The [online migration guide](https://py.sdk.modelcontextprotocol.io/v2/migration/)**, read for differences not listed below. The points on percent-escapes and telemetry come from it.
 
 ### Steps 1 to 4 (2026-12-25)
