@@ -1,6 +1,6 @@
 # 0009. Release workflow with Trusted Publishing
 
-- **Status:** Accepted; `.github/workflows/release.yml` added for 0.2.0 (owner environments and PyPI Trusted Publisher pending).
+- **Status:** Accepted; `.github/workflows/release.yml` added for 0.2.0, which it published to PyPI and the MCP Registry on 2026-11-27.
 - **Date:** 2026-10-20
 
 ## Context

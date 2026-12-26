@@ -4,8 +4,8 @@ eu-reg-mcp is a stdio MCP server. Every client below starts it with the same
 command, `uvx eu-reg-mcp`, or, for all five tools, with
 `uvx --python 3.13 --from 'eu-reg-mcp[lint,classify]' eu-reg-mcp`.
 
-> **Released version.** Plain `uvx eu-reg-mcp` runs the latest PyPI release
-> (0.1.2 on 2026-10-27), not unreleased changes from this repository; see
+> **Released version.** Plain `uvx eu-reg-mcp` runs the latest PyPI release,
+> not unreleased changes from this repository; see
 > [development.md](development.md) to run `main`.
 
 **Tested** means the exact `command` and `args` below were started by a
